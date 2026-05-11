@@ -1,0 +1,25 @@
+# --- JAVA & MAVEN ---
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# --- INTELLIJ ---
+.idea/
+*.iml
+out/
+gen/
+/shelf/
+/.idea/workspace.xml
+/queries/
+/dataSources/
+/dataSources.local.xml
+/httpRequests/
+
+# --- LOGS ---
+*.log
+
+# --- OS ---
+.DS_Store
+Thumbs.db
