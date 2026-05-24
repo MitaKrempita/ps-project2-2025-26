@@ -1,0 +1,146 @@
+networks:
+  internal:
+    driver: bridge
+  admin-net:
+    driver: bridge
+
+volumes:
+  smestaj-db-data:
+  odrzavanje-db-data:
+
+services:
+
+  # ── Config Server ─────────────────────────────────────────────────────────
+  config-service:
+    build: ./ConfigService
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8888/actuator/health | grep UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+
+  # ── Auth Service ───────────────────────────────────────────────────────────
+  auth-service:
+    build: ./AuthService
+    environment:
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
+      EUREKA_CLIENT_ENABLED: "false"
+      EUREKA_CLIENT_REGISTER_WITH_EUREKA: "false"
+      EUREKA_CLIENT_FETCH_REGISTRY: "false"
+    depends_on:
+      config-service:
+        condition: service_healthy
+    networks:
+      - internal
+
+  # ── Gateway ────────────────────────────────────────────────────────────────
+  gateway-service:
+    build: ./gatewayService
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      config-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    networks:
+      - internal
+
+  # ── Smestaj baza ───────────────────────────────────────────────────────────
+  postgres-smestaj:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: smestajdb
+      POSTGRES_USER: smestaj
+      POSTGRES_PASSWORD: smestaj123
+    volumes:
+      - smestaj-db-data:/var/lib/postgresql/data
+    networks:
+      - internal
+      - admin-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smestaj -d smestajdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Smestaj servis ─────────────────────────────────────────────────────────
+  smestaj-service:
+    build: ./smestaj-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-smestaj:5432/smestajdb
+      SPRING_DATASOURCE_USERNAME: smestaj
+      SPRING_DATASOURCE_PASSWORD: smestaj123
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.PostgreSQLDialect
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_SQL_INIT_MODE: always
+      SPRING_JPA_DEFER_DATASOURCE_INITIALIZATION: "true"
+      SPRING_H2_CONSOLE_ENABLED: "false"
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
+      BOOKING_SERVICE_URL: http://bookings-service:8082
+    depends_on:
+      postgres-smestaj:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+    networks:
+      - internal
+
+  # ── Odrzavanje baza ────────────────────────────────────────────────────────
+  postgres-odrzavanje:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: odrzavanjedb
+      POSTGRES_USER: odrzavanje
+      POSTGRES_PASSWORD: odrzavanje123
+    volumes:
+      - odrzavanje-db-data:/var/lib/postgresql/data
+    networks:
+      - internal
+      - admin-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odrzavanje -d odrzavanjedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Odrzavanje servis ──────────────────────────────────────────────────────
+  odrzavanje-service:
+    build: ./odrzavanje-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-odrzavanje:5432/odrzavanjedb
+      SPRING_DATASOURCE_USERNAME: odrzavanje
+      SPRING_DATASOURCE_PASSWORD: odrzavanje123
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.PostgreSQLDialect
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_SQL_INIT_MODE: always
+      SPRING_JPA_DEFER_DATASOURCE_INITIALIZATION: "true"
+      SPRING_H2_CONSOLE_ENABLED: "false"
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
+      UNIT_SERVICE_URL: http://smestaj-service:8087
+      BOOKING_SERVICE_URL: http://bookings-service:8082
+    depends_on:
+      postgres-odrzavanje:
+        condition: service_healthy
+      smestaj-service:
+        condition: service_started
+      config-service:
+        condition: service_healthy
+    networks:
+      - internal
+
+  # ── Adminer (DB admin) ─────────────────────────────────────────────────────
+  adminer:
+    image: adminer:latest
+    ports:
+      - "8090:8080"
+    networks:
+      - admin-net
