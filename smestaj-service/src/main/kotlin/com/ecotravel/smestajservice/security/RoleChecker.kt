@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component
 class RoleChecker {
 
     fun requireAnyRole(request: HttpServletRequest, vararg allowed: String) {
-        val header = request.getHeader("X-User-Role")
+        val header = request.getHeader("X-User-Roles")
         if (header.isNullOrBlank()) {
-            throw ForbiddenException("Zaglavlje X-User-Role je obavezno za ovu operaciju")
+            throw ForbiddenException("Zaglavlje X-User-Roles je obavezno za ovu operaciju")
         }
 
         val uloge = header.split(",").map { it.trim().uppercase() }.toSet()

@@ -19,17 +19,35 @@ public class RouteSecConfig {
             new RouteRule("POST",   "/api/smestaj/",   List.of("ROLE_ADMIN", "ROLE_HOST")),
 
             // Odrzavanje - work orders
-            new RouteRule("GET",    "/api/workOrder/", List.of("ROLE_ADMIN", "ROLE_HOST")),
-            new RouteRule("POST",   "/api/workOrder/", List.of("ROLE_ADMIN", "ROLE_HOST")),
-            new RouteRule("PATCH",  "/api/workOrder/", List.of("ROLE_ADMIN", "ROLE_HOST")),
-            new RouteRule("DELETE", "/api/workOrder/", List.of("ROLE_ADMIN")),
+            new RouteRule("GET",    "/api/work-orders/", List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("POST",   "/api/work-orders/", List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("PATCH",  "/api/work-orders/", List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("DELETE", "/api/work-orders/", List.of("ROLE_ADMIN")),
 
-            new RouteRule("POST", "/api/maintenanceTask/", List.of("ROLE_ADMIN")),
+            // Odrzavanje - maintenance tasks
+            new RouteRule("GET",    "/api/maintenance-tasks/",  List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("POST",   "/api/maintenance-tasks/",  List.of("ROLE_ADMIN")),
+            new RouteRule("PUT",    "/api/maintenance-tasks/",  List.of("ROLE_ADMIN")),
+            new RouteRule("DELETE", "/api/maintenance-tasks/",  List.of("ROLE_ADMIN")),
+
+            // Odrzavanje - maintenance logs
+            new RouteRule("GET",    "/api/maintenance-logs/",   List.of("ROLE_ADMIN", "ROLE_HOST")),
+
+            // Odrzavanje - planning
+            new RouteRule("POST",   "/api/planning/",           List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("GET",    "/api/planning/",           List.of("ROLE_ADMIN", "ROLE_HOST")),
 
             // Odrzavanje - workers
-            new RouteRule("GET",    "/api/worker/",    List.of("ROLE_ADMIN", "ROLE_HOST")),
-            new RouteRule("POST",   "/api/worker/",    List.of("ROLE_ADMIN")),
-            new RouteRule("DELETE", "/api/worker/",    List.of("ROLE_ADMIN")),
+            new RouteRule("GET",    "/api/workers/",    List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("POST",   "/api/workers/",    List.of("ROLE_ADMIN")),
+            new RouteRule("PUT",    "/api/workers/",    List.of("ROLE_ADMIN")),
+            new RouteRule("DELETE", "/api/workers/",    List.of("ROLE_ADMIN")),
+
+            // Smestaj - facilities
+            new RouteRule("GET",    "/api/facilities/", List.of("ROLE_ADMIN", "ROLE_GUEST", "ROLE_HOST")),
+            new RouteRule("POST",   "/api/facilities/", List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("PUT",    "/api/facilities/", List.of("ROLE_ADMIN", "ROLE_HOST")),
+            new RouteRule("DELETE", "/api/facilities/", List.of("ROLE_ADMIN", "ROLE_HOST")),
 
             new RouteRule("DELETE", "/api/bookings/",  List.of("ROLE_ADMIN")),
             new RouteRule("POST",   "/api/bookings/",  List.of("ROLE_ADMIN", "ROLE_HOST", "ROLE_GUEST")),

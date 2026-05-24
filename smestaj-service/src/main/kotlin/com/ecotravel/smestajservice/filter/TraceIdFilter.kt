@@ -20,6 +20,7 @@ class TraceIdFilter : OncePerRequestFilter() {
         filterChain: FilterChain
     ) {
         val postojeci = request.getHeader("X-Trace-ID")
+            ?: request.getHeader("X-B3-TraceId")
         val traceId = if (postojeci.isNullOrBlank()) UUID.randomUUID().toString() else postojeci
 
         MDC.put("traceId", traceId)
