@@ -42,5 +42,27 @@ cd odrzavanje-service
 ./gradlew bootRun
 ```
 
-Swagger: http://localhost:8082/swagger-ui.html
+Swagger: http://localhost:8088/swagger-ui.html
 H2 konzola na `/h2-console` (jdbc `jdbc:h2:mem:odrzavanjedb`, user/1234).
+
+## Docker
+
+Pokretanje celog sistema iz korena projekta:
+
+```
+docker-compose up --build
+```
+
+U Docker okruzenju servis koristi PostgreSQL (`postgres-odrzavanje`) umesto H2. Konfiguracija se preuzima preko env varijabli. Podaci se cuvaju u volumenu `odrzavanje-db-data` i preziveljavaju restart kontejnera.
+
+Env varijable koje docker-compose postavlja:
+
+| Varijabla | Vrednost |
+|-----------|----------|
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://postgres-odrzavanje:5432/odrzavanjedb` |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO` | `update` |
+| `SPRING_SQL_INIT_MODE` | `always` |
+| `UNIT_SERVICE_URL` | `http://smestaj-service:8087` |
+| `BOOKING_SERVICE_URL` | `http://bookings-service:8082` |
+
+Adminer (DB admin) dostupan na `http://localhost:8090` - server: `postgres-odrzavanje`, baza: `odrzavanjedb`.

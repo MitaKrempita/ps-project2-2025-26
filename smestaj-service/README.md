@@ -35,5 +35,26 @@ cd smestaj-service
 ./gradlew bootRun
 ```
 
-Swagger: http://localhost:8081/swagger-ui.html
-H2: http://localhost:8081/h2-console (jdbc url `jdbc:h2:mem:smestajdb`, user/1234)
+Swagger: http://localhost:8087/swagger-ui.html
+H2: http://localhost:8087/h2-console (jdbc url `jdbc:h2:mem:smestajdb`, user/1234)
+
+## Docker
+
+Pokretanje celog sistema iz korena projekta:
+
+```
+docker-compose up --build
+```
+
+U Docker okruzenju servis koristi PostgreSQL (`postgres-smestaj`) umesto H2. Konfiguracija se preuzima preko env varijabli - nije potrebno menjati `application.properties`. Podaci se cuvaju u volumenu `smestaj-db-data` i preziveljavaju restart kontejnera.
+
+Env varijable koje docker-compose postavlja:
+
+| Varijabla | Vrednost |
+|-----------|----------|
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://postgres-smestaj:5432/smestajdb` |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO` | `update` |
+| `SPRING_SQL_INIT_MODE` | `always` |
+| `BOOKING_SERVICE_URL` | `http://bookings-service:8082` |
+
+Adminer (DB admin) dostupan na `http://localhost:8090` - server: `postgres-smestaj`, baza: `smestajdb`.
