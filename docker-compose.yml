@@ -1,0 +1,176 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: eco-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -proot_password --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  adminer:
+    image: adminer:4.8.1
+    container_name: eco-adminer
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    networks:
+      - public
+      - private
+
+  config-service:
+    build:
+      context: ./ConfigService
+    container_name: eco-config-service
+    restart: unless-stopped
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8888/actuator/health | grep UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  auth-service:
+    build:
+      context: ./AuthService
+    container_name: eco-auth-service
+    restart: unless-stopped
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      AUTH_DB_URL: jdbc:mysql://mysql:3306/authdb
+      AUTH_DB_DRIVER: com.mysql.cj.jdbc.Driver
+      AUTH_DB_USERNAME: auth_user
+      AUTH_DB_PASSWORD: auth_pass
+      AUTH_DB_DIALECT: org.hibernate.dialect.MySQLDialect
+      AUTH_JPA_DDL_AUTO: update
+      AUTH_SQL_INIT_MODE: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8085/actuator/health | grep UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+  booking-service:
+    build:
+      context: ./booking_mikroservis
+    container_name: eco-booking-service
+    restart: unless-stopped
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      BOOKINGS_DB_URL: jdbc:mysql://mysql:3306/bookingsdb
+      BOOKINGS_DB_DRIVER: com.mysql.cj.jdbc.Driver
+      BOOKINGS_DB_USERNAME: bookings_user
+      BOOKINGS_DB_PASSWORD: bookings_pass
+      BOOKINGS_DB_DIALECT: org.hibernate.dialect.MySQLDialect
+      JPA_DDL_AUTO: update
+      SQL_INIT_MODE: never
+      BOOKINGS_PUBLIC_URL: http://localhost:8083
+      SMESTAJ_SERVICE_URL: http://smestaj-service:8081
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8084/actuator/health | grep UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+  finance-service:
+    build:
+      context: ./finance_mikroservis
+    container_name: eco-finance-service
+    restart: unless-stopped
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      FINANCES_DB_URL: jdbc:mysql://mysql:3306/financesdb
+      FINANCES_DB_DRIVER: com.mysql.cj.jdbc.Driver
+      FINANCES_DB_USERNAME: finances_user
+      FINANCES_DB_PASSWORD: finances_pass
+      FINANCES_DB_DIALECT: org.hibernate.dialect.MySQLDialect
+      JPA_DDL_AUTO: update
+      SQL_INIT_MODE: never
+      FINANCES_PUBLIC_URL: http://localhost:8083
+      BOOKINGS_SERVICE_URL: http://booking-service:8084
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      booking-service:
+        condition: service_healthy
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/actuator/health | grep UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+  gateway-service:
+    build:
+      context: ./gatewayService
+    container_name: eco-gateway-service
+    restart: unless-stopped
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      AUTH_SERVICE_URL: http://auth-service:8085
+      BOOKINGS_SERVICE_URL: http://booking-service:8084
+      FINANCES_SERVICE_URL: http://finance-service:8080
+    depends_on:
+      config-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      booking-service:
+        condition: service_healthy
+      finance-service:
+        condition: service_healthy
+    ports:
+      - "8083:8083"
+    networks:
+      - public
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8083/actuator/health | grep UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+volumes:
+  mysql-data:
+
+networks:
+  public:
+  private:
+    internal: true

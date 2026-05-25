@@ -78,7 +78,10 @@ public class RouteSecConfig {
     record RouteRule(String method, String pathPrefix, List<String> allowedRoles) {
         boolean matches(String m, String p) {
             boolean methodMatch = method == null || method.equals(m);
-            boolean pathMatch = p.startsWith(pathPrefix);
+            String normalizedPrefix = pathPrefix.endsWith("/")
+                    ? pathPrefix.substring(0, pathPrefix.length() - 1)
+                    : pathPrefix;
+            boolean pathMatch = p.equals(normalizedPrefix) || p.startsWith(pathPrefix);
             return methodMatch && pathMatch;
         }
         List<String> getAllowedRoles() { return allowedRoles; }

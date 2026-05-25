@@ -17,6 +17,14 @@ lozinka: 7
 Za lokalno pokretanje projekta potrebna Java
 ,zavisnosti koje Maven po potrebi instalira
 
+Docker:
+    - slika se gradi multi-stage Dockerfile-om
+    - build faza koristi JDK i Maven wrapper
+    - runtime faza koristi samo JRE i ne-root korisnika
+    - konfiguracija baze dolazi iz ConfigService-a preko environment promenljivih
+    - u Docker Compose okruzenju servis koristi MySQL bazu `bookingsdb`
+    - servis nije direktno izlozen na host, pristup ide preko Gateway-a na portu 8083
+
 ENDPOINTI:
     Booking("/bookings"):
         -getAllBookings:vraca sve bookinge u relaciji
@@ -47,5 +55,3 @@ ENDPOINTI:
         getGuestsByTelefon: vraca guest-a po telefonu
         saveGuests: cuva guest-a
         deleteGuestsById: brise guest-a
-
-    

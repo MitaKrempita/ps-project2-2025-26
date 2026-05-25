@@ -18,6 +18,14 @@ lozinka: 9
 Za lokalno pokretanje projekta potrebna Java
 ,zavisnosti koje Maven po potrebi instalira
 
+Docker:
+    - slika se gradi multi-stage Dockerfile-om
+    - build faza koristi JDK i Maven wrapper
+    - runtime faza koristi samo JRE i ne-root korisnika
+    - konfiguracija baze dolazi iz ConfigService-a preko environment promenljivih
+    - u Docker Compose okruzenju servis koristi MySQL bazu `financesdb`
+    - servis nije direktno izlozen na host, pristup ide preko Gateway-a na portu 8083
+
 ENDPOINTI:
     Invoice("/invoice"):
         -all():vraca nam sve torke u relaciji
@@ -43,7 +51,3 @@ ENDPOINTI:
         -save:kreira novu torku sa datim RequestDTO-om
         -update:za dati id menja tu torku novim podacima
         -delete:za trazeni id brise tu torku iz baze
-        
-        
-        
-        

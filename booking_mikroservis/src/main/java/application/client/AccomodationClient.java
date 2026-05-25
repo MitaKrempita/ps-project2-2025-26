@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.LocalDate;
 
-@FeignClient(name = "accomodation-service", url = "${accomodation.service.url:http://localhost:8081}")
+@FeignClient(name = "accomodation-service", url = "${smestaj.service.url}")
 public interface AccomodationClient {
 
     @GetMapping("/units/{id}/availability")
