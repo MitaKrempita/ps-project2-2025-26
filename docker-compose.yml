@@ -17,6 +17,26 @@ services:
       retries: 12
       start_period: 30s
 
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: eco-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: eco
+      RABBITMQ_DEFAULT_PASS: eco_password
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - public
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
   adminer:
     image: adminer:4.8.1
     container_name: eco-adminer
@@ -95,6 +115,8 @@ services:
         condition: service_healthy
       auth-service:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - private
     healthcheck:
@@ -126,6 +148,8 @@ services:
       config-service:
         condition: service_healthy
       booking-service:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - private

@@ -3,6 +3,7 @@ package main.application.useCase;
 import main.application.client.dto.BookingFinancialSummaryDTO;
 import main.application.client.service.BookingClientService;
 import main.application.exception.BookingServiceUnavailableException;
+import main.application.messaging.event.BookingChangedEvent;
 import main.domain.models.InvoiceModel;
 import main.domain.models.TaxRateModel;
 import main.domain.repositorys.InvoiceRepository;
@@ -65,6 +66,40 @@ public class InvoiceUseCase {
     }
     public Optional<InvoicePaymentSummaryProjection> findPaymentSummaryByInvoiceId(Integer invoiceId) {
         return invoiceRepository.findPaymentSummaryByInvoiceId(invoiceId);
+    }
+
+    public int applyBookingEvent(BookingChangedEvent event) {
+        List<InvoiceModel> invoices = invoiceRepository.findAllByBookingId(event.getBookingId());
+        for (InvoiceModel invoice : invoices) {
+            if (!"BOOKING_DELETED".equalsIgnoreCase(event.getEventType()) && event.getFinalBookingTotal() != null) {
+                invoice.setSubtotal(event.getFinalBookingTotal());
+                invoice.setTotalAmount(calculateTotalWithTax(invoice, event.getFinalBookingTotal()));
+            }
+            invoice.setStatus(resolveStatus(invoice.getStatus(), event));
+            invoiceRepository.update(invoice);
+        }
+        return invoices.size();
+    }
+
+    private double calculateTotalWithTax(InvoiceModel invoice, double subtotal) {
+        return taxRateUseCase.findById(invoice.getTaxRateId())
+                .map(TaxRateModel::getPercentage)
+                .map(tax -> tax > 1 ? tax / 100 : tax)
+                .map(tax -> subtotal * (1 + tax))
+                .orElse(invoice.getTotalAmount());
+    }
+
+    private String resolveStatus(String currentStatus, BookingChangedEvent event) {
+        if ("BOOKING_DELETED".equalsIgnoreCase(event.getEventType())) {
+            return "BOOKING_DELETED";
+        }
+        if ("CANCELED".equalsIgnoreCase(event.getStatus()) || "CANCELLED".equalsIgnoreCase(event.getStatus())) {
+            return "BOOKING_CANCELED";
+        }
+        if (currentStatus == null || currentStatus.isBlank() || currentStatus.startsWith("BOOKING_")) {
+            return "PENDING";
+        }
+        return currentStatus;
     }
 
 }

@@ -1,6 +1,7 @@
 package application.useCase;
 
 import application.client.AccomodationClient;
+import application.messaging.publisher.BookingEventPublisher;
 import domain.model.BookingFinancialSummaryModel;
 import domain.model.BookingModel;
 import domain.repository.BookingRepository;
@@ -25,15 +26,18 @@ public class BookingUseCase {
     private final AddOnItemUseCase addOnItemUseCase;
     private final BookingStatusLogUseCase bookingStatusLogUseCase;
     private final AccomodationClient accomodationClient;
+    private final BookingEventPublisher bookingEventPublisher;
 
     public BookingUseCase(BookingRepository bookingRepository,
                           AddOnItemUseCase addOnItemUseCase,
                           BookingStatusLogUseCase bookingStatusLogUseCase,
-                          @Lazy AccomodationClient accomodationClient) {
+                          @Lazy AccomodationClient accomodationClient,
+                          BookingEventPublisher bookingEventPublisher) {
         this.bookingRepository = bookingRepository;
         this.addOnItemUseCase = addOnItemUseCase;
         this.bookingStatusLogUseCase = bookingStatusLogUseCase;
         this.accomodationClient = accomodationClient;
+        this.bookingEventPublisher = bookingEventPublisher;
     }
 
     public Optional<BookingModel> findBookingById(Integer id) {
@@ -69,18 +73,24 @@ public class BookingUseCase {
                     "Error while validating accomodation data");
         }
 
-        return bookingRepository.save(bookingModel);
+        BookingModel saved = bookingRepository.save(bookingModel);
+        bookingEventPublisher.publishCreated(saved, financialSummary(saved.getId()).orElse(null));
+        return saved;
     }
 
     public BookingModel updateBooking(BookingModel bookingModel) {
-        return bookingRepository.update(bookingModel);
+        BookingModel updated = bookingRepository.update(bookingModel);
+        bookingEventPublisher.publishUpdated(updated, financialSummary(updated.getId()).orElse(null));
+        return updated;
     }
     @Transactional
     public void deleteBooking(BookingModel bookingModel) {
         Integer id = bookingModel.getId();
+        Double finalTotal = totalPrice(id);
         addOnItemUseCase.deleteAllByBookingId(id);
         bookingStatusLogUseCase.deleteAllByBookingId(id);
-       bookingRepository.delete(bookingModel);
+        bookingRepository.delete(bookingModel);
+        bookingEventPublisher.publishDeleted(bookingModel, finalTotal);
     }
     public List<BookingModel> findAllBookingBetweenDates(Date start, Date end) {
        return bookingRepository.findAllBookingsBetweenDates(start , end);
@@ -92,12 +102,25 @@ public class BookingUseCase {
              return broj;
     }
     public void cancelBooking(Integer bookingId) {
-        bookingRepository.cancelBooking(bookingId);
+        if (bookingRepository.cancelBooking(bookingId)) {
+            bookingRepository.findById(bookingId)
+                    .ifPresent(booking -> bookingEventPublisher.publishUpdated(booking, financialSummary(bookingId).orElse(null)));
+        }
     }
     public void confirmBooking(Integer bookingId) {
-        bookingRepository.confirmBooking(bookingId);
+        if (bookingRepository.confirmBooking(bookingId)) {
+            bookingRepository.findById(bookingId)
+                    .ifPresent(booking -> bookingEventPublisher.publishUpdated(booking, financialSummary(bookingId).orElse(null)));
+        }
     }
     public Optional<BookingFinancialSummaryModel> findFinancialSummaryByBookingId(Integer id) {
+        return bookingRepository.findFinancialSummaryByBookingId(id);
+    }
+
+    private Optional<BookingFinancialSummaryModel> financialSummary(Integer id) {
+        if (id == null) {
+            return Optional.empty();
+        }
         return bookingRepository.findFinancialSummaryByBookingId(id);
     }
 }

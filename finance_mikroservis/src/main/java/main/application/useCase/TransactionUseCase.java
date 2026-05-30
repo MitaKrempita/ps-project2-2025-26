@@ -1,7 +1,9 @@
 package main.application.useCase;
 
+import main.application.messaging.publisher.FinanceEventPublisher;
 import main.application.payment.factory.PaymentStrategyFactory;
 import main.application.payment.strategy.PaymentStrategy;
+import main.domain.models.InvoiceModel;
 import main.domain.models.PaymentMethodModel;
 import main.domain.models.TransactionModel;
 import main.domain.repositorys.TransactionRepository;
@@ -16,11 +18,13 @@ public class TransactionUseCase {
     private final PaymentMethodUseCase paymentMethodUseCase;
     private final PaymentStrategyFactory paymentStrategyFactory;
     private final InvoiceUseCase invoiceUseCase;
-    public TransactionUseCase(TransactionRepository repository, PaymentMethodUseCase paymentMethodUseCase, PaymentStrategyFactory paymentStrategyFactory, InvoiceUseCase invoiceUseCase) {
+    private final FinanceEventPublisher financeEventPublisher;
+    public TransactionUseCase(TransactionRepository repository, PaymentMethodUseCase paymentMethodUseCase, PaymentStrategyFactory paymentStrategyFactory, InvoiceUseCase invoiceUseCase, FinanceEventPublisher financeEventPublisher) {
         this.repository = repository;
         this.paymentMethodUseCase = paymentMethodUseCase;
         this.paymentStrategyFactory = paymentStrategyFactory;
         this.invoiceUseCase = invoiceUseCase;
+        this.financeEventPublisher = financeEventPublisher;
     }
     public TransactionModel save(TransactionModel transactionModel) {
         PaymentMethodModel model = paymentMethodUseCase.findById(transactionModel.getPaymentMethodId())
@@ -33,7 +37,11 @@ public class TransactionUseCase {
         .orElseThrow(() -> new IllegalArgumentException("Invalid invoice"));
         if(summary.getRemainingAmount() < transactionModel.getAmount())
             throw new IllegalArgumentException("Transaction amount exceeds remaining invoice amount");
-        return repository.save(transactionModel);
+        TransactionModel saved = repository.save(transactionModel);
+        InvoiceModel invoice = invoiceUseCase.findById(saved.getInvoiceId())
+                .orElseThrow(() -> new IllegalArgumentException("Invalid invoice"));
+        financeEventPublisher.publishPaymentRecorded(saved, invoice);
+        return saved;
     }
     public List<TransactionModel> findAll() {
         return repository.findAll();
