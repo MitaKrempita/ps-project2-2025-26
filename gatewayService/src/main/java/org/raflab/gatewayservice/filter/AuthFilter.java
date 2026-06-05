@@ -30,12 +30,18 @@ public class AuthFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        String method = String.valueOf(exchange.getRequest().getMethod());
         // skip auth endpointove
         if(path.startsWith("/api/auth")){
             return chain.filter(exchange);
         }
+
+        if ("GET".equals(method) && (path.startsWith("/api/adventures") || path.startsWith("/api/guides"))) {
+            return chain.filter(exchange);
+        }
+
         String apiKey = exchange.getRequest().getHeaders().getFirst("X-API-KEY");
-        // ako nema api kljuc unauthorized - 403
+        // ako nema api kljuc unauthorized - 401
         if(apiKey == null || apiKey.isBlank()){
             exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return exchange.getResponse().setComplete();

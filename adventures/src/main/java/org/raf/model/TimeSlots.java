@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
+@Table(name = "TIME_SLOTS")
 public class TimeSlots {
 
     @Id

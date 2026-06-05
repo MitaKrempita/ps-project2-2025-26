@@ -27,7 +27,6 @@ public class TraceFilter implements GlobalFilter, Ordered {
         if (traceId == null || traceId.isBlank()) {
             traceId = UUID.randomUUID().toString().replace("-", ""); // 32-char hex
         }
-
         //gateway pravi novi traceId
         String spanId = Long.toHexString(UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE);
 

@@ -23,12 +23,14 @@ public class AdventuresServiceImpl implements org.raf.service.AdventuresService 
     private final AdventuresRepository adventuresRepository;
     private final GuideFeignClient guideFeignClient;
     private final Factory mapperFactory;
+    private final AdventureProducer adventureProducer;
 
-    public AdventuresServiceImpl(AdventureCategoriesRepository adventureCategoriesRepository, AdventuresRepository adventuresRepository, GuideFeignClient guideFeignClient, Factory mapperFactory) {
+    public AdventuresServiceImpl(AdventureCategoriesRepository adventureCategoriesRepository, AdventuresRepository adventuresRepository, GuideFeignClient guideFeignClient, Factory mapperFactory, AdventureProducer adventureProducer) {
         this.adventureCategoriesRepository = adventureCategoriesRepository;
         this.adventuresRepository = adventuresRepository;
         this.guideFeignClient = guideFeignClient;
         this.mapperFactory = mapperFactory;
+        this.adventureProducer = adventureProducer;
     }
 
     public List<AdventureDetailResponseDTO> getAll() {
@@ -93,15 +95,30 @@ public class AdventuresServiceImpl implements org.raf.service.AdventuresService 
 
         Adventures savedAdventure = adventuresRepository.save(adventure);
 
+        try {
+            adventureProducer.sendAdventureEvent(savedAdventure.getId(), null, "CREATED");
+        } catch (Exception e) {
+            System.out.println("Upozorenje: Poruka nije poslata na Rabbit, ali je avantura sacuvana: " + e.getMessage());
+        }
+
         return (AdventureDetailResponseDTO) mapperFactory.getMapper(Adventures.class).toDto(savedAdventure);
     }
 
     @Override
     public void deleteAdventure(Long id) {
-        if(!adventuresRepository.existsById(id)){
-            throw new RuntimeException("Avantura nije pronadjena");
-        }
+        Adventures adventure = adventuresRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Avantura nije pronadjena"));
+
+        Long guideId = adventure.getGuideId();
         adventuresRepository.deleteById(id);
+
+        try {
+            if (guideId != null) {
+                adventureProducer.sendAdventureEvent(id, guideId, "DELETED");
+            }
+        }catch (Exception e) {
+            System.out.println("Upozorenje: Poruka o brisanju nije otisla na Rabbit: " + e.getMessage());
+        }
     }
 
     @Override

@@ -1,0 +1,161 @@
+version: '3.8'
+
+services:
+  #CONFIG
+  config-service:
+    build: ./ConfigService
+    container_name: config-cont
+    ports:
+      - "8888:8888"
+    environment:
+      - SERVER_PORT=8888
+      - SPRING_PROFILES_ACTIVE=native
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - micro-network
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq-broker
+    ports:
+      - "5672:5672"     #kom
+      - "15672:15672"   #web ui
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+      - RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit vm_memory_high_watermark 0.4
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - micro-network
+
+  #BAZA
+  db-mysql:
+    image: mysql:8.0
+    container_name: mysql-db
+    environment:
+      MYSQL_DATABASE: travel_db
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - micro-network
+
+  #AUTH
+  auth-service:
+    build: ./AuthService
+    container_name: auth-service
+    environment:
+      - SERVER_PORT=8085
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-cont:8888
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
+      - SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.MySQL8Dialect
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    depends_on:
+      config-service:
+        condition: service_healthy
+      db-mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  #ADVENTURES
+  adventures-service:
+    build:
+      context: .
+      dockerfile: ./adventures/Dockerfile
+    container_name: adventures-cont
+    environment:
+      - SERVER_PORT=8084
+      - SPRING_CLOUD_CONFIG_URI=http://config-cont:8888
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/travel_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  #GUIDES
+  guides-service:
+    build:
+      context: .
+      dockerfile: ./guides/Dockerfile
+    container_name: guides-cont
+    environment:
+      - SERVER_PORT=8086
+      - SPRING_CLOUD_CONFIG_URI=http://config-cont:8888
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/travel_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  #GATEWAY
+  gateway-service:
+    build: ./gatewayService
+    container_name: gateway-cont
+    ports:
+      - "8083:8083"
+    environment:
+      - SERVER_PORT=8083
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-cont:8888
+      - SERVICES_AUTH_URL=http://auth-service:8085
+      - SERVICES_ADVENTURE_URL=http://adventures-service:8084
+      - SERVICES_GUIDE_URL=http://guides-service:8086
+    depends_on:
+      config-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    networks:
+      - micro-network
+
+  #ADMINER
+  adminer:
+    image: adminer
+    container_name: adminer-cont
+    ports:
+      - "8089:8080"
+    networks:
+      - micro-network
+
+networks:
+  micro-network:
+    driver: bridge
+
+volumes:
+  mysql_data:

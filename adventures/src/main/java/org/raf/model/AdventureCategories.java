@@ -8,6 +8,7 @@ import java.util.List;
 
 @Entity
 @Data
+@Table(name = "ADVENTURE_CATEGORIES")
 public class AdventureCategories {
 
     @Id

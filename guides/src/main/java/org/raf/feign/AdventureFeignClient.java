@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import java.util.List;
 
-@FeignClient(name = "adventure-client", url = "http://localhost:8084/api/adventures")
+@FeignClient(name = "adventure-client", url = "http://adventures-service:8084/api/adventures")
 public interface AdventureFeignClient {
 
     @GetMapping("/by-guide/{guideId}")

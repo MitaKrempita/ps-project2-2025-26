@@ -195,3 +195,18 @@ Pristup H2 konzoli: http://localhost:8086/h2-console
 cd guides
 mvn test
 ```
+
+DRUGI DEO PROJEKTA
+
+### Tehnološki stek
+
+Database: MySQL/PostgreSQL (migrirano sa H2 in-memory).
+Containerization: Docker (Multi-stage build).
+Configuration: Centralizovano putem Config Service-a.
+Communication: Feign klijenti optimizovani za Docker mrežu.
+
+### Docker specifikacija
+
+Ovaj mikroservis koristi Multi-stage Docker build kako bi se osigurala minimalna potrošnja resursa:
+Build Stage: Koristi maven:3.8.5-openjdk-17 za kompajliranje i kreiranje izvršnog .jar fajla.
+Runtime Stage: Koristi openjdk:17-jdk-slim (JRE), čime je veličina finalne slike smanjena za ~70% u odnosu na standardne slike.

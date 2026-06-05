@@ -6,6 +6,7 @@ import lombok.Data;
 
 @Entity
 @Data
+@Table(name = "GEAR_REQUIREMENTS")
 public class GearRequirements {
 
     @Id
