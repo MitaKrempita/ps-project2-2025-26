@@ -1,6 +1,7 @@
 package org.raflab.gatewayservice.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -9,7 +10,14 @@ import org.springframework.web.reactive.function.client.WebClient;
 public class WebClientConfig {
 
     @Bean
-    public WebClient webClient(@Value("${auth.service.url}") String authServiceUrl) {
-        return WebClient.builder().baseUrl(authServiceUrl).build();
+    @LoadBalanced
+    public WebClient.Builder loadBalancedWebClientBuilder() {
+        return WebClient.builder();
+    }
+
+    @Bean
+    public WebClient webClient(WebClient.Builder loadBalancedWebClientBuilder,
+                               @Value("${auth.service.url}") String authServiceUrl) {
+        return loadBalancedWebClientBuilder.baseUrl(authServiceUrl).build();
     }
 }

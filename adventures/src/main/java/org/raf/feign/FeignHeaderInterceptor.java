@@ -19,7 +19,7 @@ public class FeignHeaderInterceptor implements RequestInterceptor {
             return;
         HttpServletRequest request = attrs.getRequest();
 
-        Stream.of("X-Username", "X-User-Roles")
+        Stream.of("X-Username", "X-User-Roles", "traceparent", "X-Trace-Id", "X-B3-TraceId", "X-B3-SpanId", "X-B3-Sampled")
                 .forEach(h -> {
                     String v = request.getHeader(h);
                     if (v != null) {
