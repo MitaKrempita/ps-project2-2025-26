@@ -1,7 +1,6 @@
 version: '3.8'
 
 services:
-  #CONFIG
   config-service:
     build: ./ConfigService
     container_name: config-cont
@@ -24,8 +23,8 @@ services:
     image: rabbitmq:3.13-management
     container_name: rabbitmq-broker
     ports:
-      - "5672:5672"     #kom
-      - "15672:15672"   #web ui
+      - "5672:5672"
+      - "15672:15672"
     environment:
       - RABBITMQ_DEFAULT_USER=guest
       - RABBITMQ_DEFAULT_PASS=guest
@@ -38,7 +37,6 @@ services:
     networks:
       - micro-network
 
-  #BAZA
   db-mysql:
     image: mysql:8.0
     container_name: mysql-db
@@ -47,6 +45,7 @@ services:
       MYSQL_ROOT_PASSWORD: root
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
       interval: 5s
@@ -55,19 +54,23 @@ services:
     networks:
       - micro-network
 
-  #AUTH
   auth-service:
     build: ./AuthService
     container_name: auth-service
     environment:
       - SERVER_PORT=8085
+      - CONFIG_SERVER_URL=http://config-cont:8888
       - SPRING_CONFIG_IMPORT=optional:configserver:http://config-cont:8888
-      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-      - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=root
-      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
-      - SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.MySQL8Dialect
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - AUTH_DB_URL=jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - AUTH_DB_DRIVER=com.mysql.cj.jdbc.Driver
+      - AUTH_DB_USERNAME=root
+      - AUTH_DB_PASSWORD=root
+      - AUTH_DB_DIALECT=org.hibernate.dialect.MySQLDialect
+      - AUTH_JPA_DDL_AUTO=update
+      - AUTH_SQL_INIT_MODE=always
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USERNAME=guest
+      - RABBITMQ_PASSWORD=guest
     depends_on:
       config-service:
         condition: service_healthy
@@ -78,7 +81,6 @@ services:
     networks:
       - micro-network
 
-  #ADVENTURES
   adventures-service:
     build:
       context: .
@@ -101,7 +103,6 @@ services:
     networks:
       - micro-network
 
-  #GUIDES
   guides-service:
     build:
       context: .
@@ -124,7 +125,66 @@ services:
     networks:
       - micro-network
 
-  #GATEWAY
+  booking-service:
+    build:
+      context: ./booking_mikroservis
+    container_name: booking-service
+    environment:
+      CONFIG_SERVER_URL: http://config-cont:8888
+      BOOKINGS_DB_URL: jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      BOOKINGS_DB_DRIVER: com.mysql.cj.jdbc.Driver
+      BOOKINGS_DB_USERNAME: root
+      BOOKINGS_DB_PASSWORD: root
+      BOOKINGS_DB_DIALECT: org.hibernate.dialect.MySQLDialect
+      JPA_DDL_AUTO: update
+      SQL_INIT_MODE: never
+      BOOKINGS_PUBLIC_URL: http://localhost:8083
+      SMESTAJ_SERVICE_URL: http://smestaj-service:8081
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  finance-service:
+    build:
+      context: ./finance_mikroservis
+    container_name: finance-service
+    environment:
+      CONFIG_SERVER_URL: http://config-cont:8888
+      FINANCES_DB_URL: jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      FINANCES_DB_DRIVER: com.mysql.cj.jdbc.Driver
+      FINANCES_DB_USERNAME: root
+      FINANCES_DB_PASSWORD: root
+      FINANCES_DB_DIALECT: org.hibernate.dialect.MySQLDialect
+      JPA_DDL_AUTO: update
+      SQL_INIT_MODE: never
+      FINANCES_PUBLIC_URL: http://localhost:8083
+      BOOKINGS_SERVICE_URL: http://booking-service:8084
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      booking-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
   gateway-service:
     build: ./gatewayService
     container_name: gateway-cont
@@ -133,18 +193,31 @@ services:
     environment:
       - SERVER_PORT=8083
       - SPRING_CONFIG_IMPORT=optional:configserver:http://config-cont:8888
-      - SERVICES_AUTH_URL=http://auth-service:8085
-      - SERVICES_ADVENTURE_URL=http://adventures-service:8084
-      - SERVICES_GUIDE_URL=http://guides-service:8086
+      - AUTH_SERVICE_URL=http://auth-service:8085
+      - ADVENTURES_SERVICE_URL=http://adventures-service:8084
+      - GUIDES_SERVICE_URL=http://guides-service:8086
+      - BOOKINGS_SERVICE_URL=http://booking-service:8084
+      - FINANCES_SERVICE_URL=http://finance-service:8080
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
     depends_on:
       config-service:
         condition: service_healthy
       auth-service:
         condition: service_started
+      adventures-service:
+        condition: service_started
+      guides-service:
+        condition: service_started
+      booking-service:
+        condition: service_started
+      finance-service:
+        condition: service_started
     networks:
       - micro-network
 
-  #ADMINER
   adminer:
     image: adminer
     container_name: adminer-cont
