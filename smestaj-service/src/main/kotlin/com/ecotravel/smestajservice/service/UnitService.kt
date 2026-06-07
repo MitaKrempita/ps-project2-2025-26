@@ -11,6 +11,9 @@ import com.ecotravel.smestajservice.exception.ResourceNotFoundException
 import com.ecotravel.smestajservice.exception.UnitHasActiveBookingsException
 import com.ecotravel.smestajservice.mapper.AddressMapper
 import com.ecotravel.smestajservice.mapper.UnitMapper
+import com.ecotravel.smestajservice.messaging.UnitCreatedEvent
+import com.ecotravel.smestajservice.messaging.UnitDeletedEvent
+import com.ecotravel.smestajservice.messaging.UnitEventPublisher
 import com.ecotravel.smestajservice.repository.AddressRepository
 import com.ecotravel.smestajservice.repository.AvailabilityCalendarRepository
 import com.ecotravel.smestajservice.repository.FacilityRepository
@@ -29,7 +32,8 @@ class UnitService(
     private val facilityRepository: FacilityRepository,
     private val availabilityRepository: AvailabilityCalendarRepository,
     private val bookingFacade: BookingFacade,
-    private val appConfig: AppConfig
+    private val appConfig: AppConfig,
+    private val unitEventPublisher: UnitEventPublisher
 ) {
 
     private val log = LoggerFactory.getLogger(UnitService::class.java)
@@ -56,6 +60,12 @@ class UnitService(
         unit.address = address
 
         val saved = unitRepository.save(unit)
+        unitEventPublisher.unitCreated(UnitCreatedEvent(
+            unitId = saved.id!!,
+            name = saved.name!!,
+            unitType = saved.unitType ?: "",
+            city = saved.address?.city ?: ""
+        ))
         return UnitMapper.toResponseDTO(saved)
     }
 
@@ -85,9 +95,8 @@ class UnitService(
     }
 
     fun deleteUnit(id: Int) {
-        if (!unitRepository.existsById(id)) {
-            throw ResourceNotFoundException("Smestajna jedinica sa ID $id ne postoji")
-        }
+        val unit = unitRepository.findById(id)
+            .orElseThrow { ResourceNotFoundException("Smestajna jedinica sa ID $id ne postoji") }
 
         val danas = LocalDate.now()
         val lookup = bookingFacade.findForUnit(id, danas, danas.plusDays(appConfig.bookingLookupDaysAhead))
@@ -107,6 +116,7 @@ class UnitService(
         }
 
         unitRepository.deleteById(id)
+        unitEventPublisher.unitDeleted(UnitDeletedEvent(unitId = id, name = unit.name ?: ""))
     }
 
     fun searchUnits(city: String?, unitType: String?, maxPrice: Double?): List<UnitResponseDTO> =

@@ -5,6 +5,10 @@ import com.ecotravel.odrzavanjeservice.dto.WorkOrderResponseDTO
 import com.ecotravel.odrzavanjeservice.exception.BadRequestException
 import com.ecotravel.odrzavanjeservice.exception.ResourceNotFoundException
 import com.ecotravel.odrzavanjeservice.mapper.WorkOrderMapper
+import com.ecotravel.odrzavanjeservice.messaging.WorkOrderCancelledEvent
+import com.ecotravel.odrzavanjeservice.messaging.WorkOrderCompletedEvent
+import com.ecotravel.odrzavanjeservice.messaging.WorkOrderEventPublisher
+import com.ecotravel.odrzavanjeservice.messaging.WorkOrderScheduledEvent
 import com.ecotravel.odrzavanjeservice.model.MaintenanceLog
 import com.ecotravel.odrzavanjeservice.model.WorkOrder
 import com.ecotravel.odrzavanjeservice.model.WorkOrderStatus
@@ -24,7 +28,8 @@ class WorkOrderService(
     private val workerRepository: WorkerRepository,
     private val maintenanceTaskRepository: MaintenanceTaskRepository,
     private val maintenanceLogRepository: MaintenanceLogRepository,
-    private val planningService: WorkOrderPlanningService
+    private val planningService: WorkOrderPlanningService,
+    private val workOrderEventPublisher: WorkOrderEventPublisher
 ) {
 
     fun getAllWorkOrders(): List<WorkOrderResponseDTO> =
@@ -69,6 +74,12 @@ class WorkOrderService(
             scheduledFor = dto.scheduledFor
         )
         val saved = workOrderRepository.save(order)
+        workOrderEventPublisher.workOrderScheduled(WorkOrderScheduledEvent(
+            workOrderId = saved.id!!,
+            unitId = saved.unitId!!,
+            scheduledFor = saved.scheduledFor!!,
+            taskName = task.name!!
+        ))
         return WorkOrderMapper.toResponseDTO(saved)
     }
 
@@ -79,28 +90,34 @@ class WorkOrderService(
         val target = parseStatus(newStatus)
 
         val allowed = mapOf(
-            WorkOrderStatus.PENDING to WorkOrderStatus.IN_PROGRESS,
-            WorkOrderStatus.IN_PROGRESS to WorkOrderStatus.COMPLETED
+            WorkOrderStatus.PENDING to setOf(WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.CANCELLED),
+            WorkOrderStatus.IN_PROGRESS to setOf(WorkOrderStatus.COMPLETED)
         )
 
-        val expectedNext = allowed[order.status]
+        val validNext = allowed[order.status]
             ?: throw BadRequestException("Nalog sa statusom '${order.status}' ne moze dalje da napreduje")
 
-        if (target != expectedNext) {
-            throw BadRequestException("Iz statusa '${order.status}' moguc je samo prelaz u '$expectedNext'")
+        if (target !in validNext) {
+            throw BadRequestException("Iz statusa '${order.status}' dozvoljeni prelazi su: ${validNext.joinToString(", ")}")
         }
 
         order.status = target
 
-        if (target == WorkOrderStatus.COMPLETED) {
-            order.completionDate = LocalDate.now()
-            val log = MaintenanceLog(
-                unitId = order.unitId,
-                workOrder = order,
-                description = "Zavrsen zadatak: ${order.task!!.name}",
-                completedAt = LocalDateTime.now()
-            )
-            maintenanceLogRepository.save(log)
+        when (target) {
+            WorkOrderStatus.COMPLETED -> {
+                order.completionDate = LocalDate.now()
+                maintenanceLogRepository.save(MaintenanceLog(
+                    unitId = order.unitId,
+                    workOrder = order,
+                    description = "Zavrsen zadatak: ${order.task!!.name}",
+                    completedAt = LocalDateTime.now()
+                ))
+                workOrderEventPublisher.workOrderCompleted(WorkOrderCompletedEvent(order.id!!, order.unitId!!))
+            }
+            WorkOrderStatus.CANCELLED -> {
+                workOrderEventPublisher.workOrderCancelled(WorkOrderCancelledEvent(order.id!!, order.unitId!!))
+            }
+            else -> {}
         }
 
         val saved = workOrderRepository.save(order)
@@ -121,6 +138,6 @@ class WorkOrderService(
         try {
             WorkOrderStatus.valueOf(raw.uppercase())
         } catch (e: IllegalArgumentException) {
-            throw BadRequestException("Nepoznat status: '$raw'. Dozvoljeno: PENDING, IN_PROGRESS, COMPLETED")
+            throw BadRequestException("Nepoznat status: '$raw'. Dozvoljeno: PENDING, IN_PROGRESS, COMPLETED, CANCELLED")
         }
 }

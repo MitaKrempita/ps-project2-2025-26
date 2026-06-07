@@ -56,5 +56,37 @@ Env varijable koje docker-compose postavlja:
 | `SPRING_JPA_HIBERNATE_DDL_AUTO` | `update` |
 | `SPRING_SQL_INIT_MODE` | `always` |
 | `BOOKING_SERVICE_URL` | `http://bookings-service:8082` |
+| `SPRING_RABBITMQ_HOST` | `rabbitmq` |
+| `SPRING_RABBITMQ_USERNAME` | `ecotravel` |
+| `SPRING_RABBITMQ_PASSWORD` | `ecotravel123` |
 
 Adminer (DB admin) dostupan na `http://localhost:8090` - server: `postgres-smestaj`, baza: `smestajdb`.
+
+## Asinhrona komunikacija (RabbitMQ)
+
+Servis koristi RabbitMQ exchange `ecotravel.exchange` (topic) za event-driven komunikaciju sa ostatkom sistema.
+
+### Sta publuje
+
+| Routing key | Kada |
+|-------------|------|
+| `unit.created` | Nakon uspesnog kreiranja smestajne jedinice (POST /units) |
+| `unit.deleted` | Nakon brisanja smestajne jedinice (DELETE /units/{id}) |
+
+Ovi eventi su namenjeni servisima koji prate stanje jedinica (npr. booking-service).
+
+### Sta konzumira
+
+| Queue | Routing key | Akcija |
+|-------|-------------|--------|
+| `smestaj.workorder.scheduled.queue` | `workorder.scheduled` | Blokira datum u kalendaru dostupnosti (`reason = "Odrzavanje #<id>"`) |
+| `smestaj.workorder.completed.queue` | `workorder.completed` | Uklanja blokadu datuma za taj nalog |
+| `smestaj.workorder.cancelled.queue` | `workorder.cancelled` | Uklanja blokadu datuma za taj nalog |
+
+Kada odrzavanje-service zakaže radni nalog, smestaj-service automatski blokira taj datum kako ne bi mogla da se doda rezervacija. Kad se nalog zavrsi ili otkaze, blokada se sklanja.
+
+### Otpornost
+
+Publisheri su obmotani try-catch blokom — HTTP zahtev ka ovom servisu ce uspeti cak i kad RabbitMQ nije dostupan, samo se event nece objaviti (warn u logu). Queue-ovi su durable, pa poruke prezivljavaju restart brokera. Retry je konfigurisan na 3 pokusaja sa intervalom od 1s.
+
+RabbitMQ Management konzola dostupna na `http://localhost:15672` (user: ecotravel / ecotravel123).

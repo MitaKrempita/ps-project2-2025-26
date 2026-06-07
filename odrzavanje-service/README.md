@@ -8,7 +8,7 @@ Spring Boot 3.4 / Kotlin, H2, JPA. Port 8088.
 
 - Worker - radnik sa specijalnoscu (elektricar, higijenicar, vodoinstalater...)
 - MaintenanceTask - tip zadatka sa procenjenim trajanjem u minutima
-- WorkOrder - radni nalog (unit + worker + task), status ide PENDING -> IN_PROGRESS -> COMPLETED
+- WorkOrder - radni nalog (unit + worker + task), status ide PENDING -> IN_PROGRESS -> COMPLETED (ili PENDING/IN_PROGRESS -> CANCELLED)
 - MaintenanceLog - istorija, upisuje se automatski kad nalog predje u COMPLETED
 
 `unitId` na WorkOrder i MaintenanceLog je samo referenca na smestajnu jedinicu iz smestaj-service, nema JPA relacije jer su odvojeni servisi.
@@ -66,3 +66,29 @@ Env varijable koje docker-compose postavlja:
 | `BOOKING_SERVICE_URL` | `http://bookings-service:8082` |
 
 Adminer (DB admin) dostupan na `http://localhost:8090` - server: `postgres-odrzavanje`, baza: `odrzavanjedb`.
+
+## Asinhrona komunikacija (RabbitMQ)
+
+Servis koristi RabbitMQ exchange `ecotravel.exchange` (topic) za event-driven komunikaciju.
+
+### Sta publuje
+
+| Routing key | Kada |
+|-------------|------|
+| `workorder.scheduled` | Nakon kreiranja radnog naloga (POST /work-orders) |
+| `workorder.completed` | Kad nalog predje u status COMPLETED |
+| `workorder.cancelled` | Kad nalog predje u status CANCELLED |
+
+### Sta konzumira
+
+| Queue | Routing key | Akcija |
+|-------|-------------|--------|
+| `odrzavanje.unit.deleted.queue` | `unit.deleted` | Otkazuje sve aktivne naloge (PENDING/IN_PROGRESS) za obrisanu jedinicu |
+
+Kad smestaj-service obrise jedinicu, odrzavanje-service automatski postavlja status svih njenih otvorenih naloga na CANCELLED.
+
+### Otpornost
+
+Publisheri su obmotani try-catch blokom — REST poziv ka ovom servisu ce uspeti cak i kad RabbitMQ nije dostupan. Queue-ovi su durable, retry je konfigurisan na 3 pokusaja sa intervalom od 1s.
+
+RabbitMQ Management konzola dostupna na `http://localhost:15672` (user: ecotravel / ecotravel123).

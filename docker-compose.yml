@@ -7,6 +7,7 @@ networks:
 volumes:
   smestaj-db-data:
   odrzavanje-db-data:
+  rabbitmq-data:
 
 services:
 
@@ -52,6 +53,26 @@ services:
     networks:
       - internal
 
+  # ── RabbitMQ ──────────────────────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ecotravel
+      RABBITMQ_DEFAULT_PASS: ecotravel123
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
   # ── Smestaj baza ───────────────────────────────────────────────────────────
   postgres-smestaj:
     image: postgres:16-alpine
@@ -85,10 +106,15 @@ services:
       SPRING_H2_CONSOLE_ENABLED: "false"
       SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
       BOOKING_SERVICE_URL: http://bookings-service:8082
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ecotravel
+      SPRING_RABBITMQ_PASSWORD: ecotravel123
     depends_on:
       postgres-smestaj:
         condition: service_healthy
       config-service:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - internal
@@ -127,12 +153,17 @@ services:
       SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
       UNIT_SERVICE_URL: http://smestaj-service:8087
       BOOKING_SERVICE_URL: http://bookings-service:8082
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ecotravel
+      SPRING_RABBITMQ_PASSWORD: ecotravel123
     depends_on:
       postgres-odrzavanje:
         condition: service_healthy
       smestaj-service:
         condition: service_started
       config-service:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - internal

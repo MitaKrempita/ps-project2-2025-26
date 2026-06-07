@@ -15,10 +15,12 @@ interface WorkOrderRepository : JpaRepository<WorkOrder, Int> {
 
     fun findByStatus(status: WorkOrderStatus): List<WorkOrder>
 
-    @Query("SELECT wo FROM WorkOrder wo WHERE wo.unitId = :unitId AND wo.status <> com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED")
+    fun findByUnitIdAndStatusIn(unitId: Int, statuses: List<WorkOrderStatus>): List<WorkOrder>
+
+    @Query("SELECT wo FROM WorkOrder wo WHERE wo.unitId = :unitId AND wo.status NOT IN (com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED, com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.CANCELLED)")
     fun findActiveByUnitId(unitId: Int): List<WorkOrder>
 
-    @Query("SELECT COALESCE(SUM(wo.task.estimatedDuration), 0) FROM WorkOrder wo WHERE wo.worker.id = :workerId AND wo.status <> com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED")
+    @Query("SELECT COALESCE(SUM(wo.task.estimatedDuration), 0) FROM WorkOrder wo WHERE wo.worker.id = :workerId AND wo.status NOT IN (com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED, com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.CANCELLED)")
     fun sumActiveEstimatedDurationByWorker(workerId: Int): Int
 
     @Query(
@@ -27,15 +29,15 @@ interface WorkOrderRepository : JpaRepository<WorkOrder, Int> {
             w.id,
             CONCAT(w.firstName, ' ', w.lastName),
             w.speciality,
-            SUM(CASE WHEN wo.status <> com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED THEN 1 ELSE 0 END),
-            SUM(CASE WHEN wo.status = com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED THEN 1 ELSE 0 END),
+            SUM(CASE WHEN wo.status NOT IN (com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED, com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.CANCELLED) THEN 1 ELSE 0 END),
+            SUM(CASE WHEN wo.status IN (com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED, com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.CANCELLED) THEN 1 ELSE 0 END),
             COALESCE(AVG(CAST(t.estimatedDuration AS double)), 0.0)
         )
         FROM Worker w
         LEFT JOIN WorkOrder wo ON wo.worker = w
         LEFT JOIN wo.task t
         GROUP BY w.id, w.firstName, w.lastName, w.speciality
-        ORDER BY SUM(CASE WHEN wo.status <> com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED THEN 1 ELSE 0 END) DESC
+        ORDER BY SUM(CASE WHEN wo.status NOT IN (com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED, com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.CANCELLED) THEN 1 ELSE 0 END) DESC
         """
     )
     fun findWorkerWorkloadStats(): List<WorkerWorkloadStatsDTO>
@@ -48,8 +50,7 @@ interface WorkOrderRepository : JpaRepository<WorkOrder, Int> {
         LEFT JOIN MaintenanceLog ml ON ml.workOrder = wo
         WHERE wo.unitId = :unitId
           AND wo.scheduledFor >= :since
-          AND (wo.status <> com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED
-               OR (ml.completedAt IS NOT NULL AND ml.completedAt > wo.scheduledFor))
+          AND wo.status NOT IN (com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.COMPLETED, com.ecotravel.odrzavanjeservice.model.WorkOrderStatus.CANCELLED)
         ORDER BY wo.scheduledFor DESC
         """
     )

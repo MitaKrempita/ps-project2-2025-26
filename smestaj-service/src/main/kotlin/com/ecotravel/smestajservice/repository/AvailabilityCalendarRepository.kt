@@ -11,4 +11,7 @@ interface AvailabilityCalendarRepository : JpaRepository<AvailabilityCalendar, I
 
     @Query("SELECT a FROM AvailabilityCalendar a WHERE a.unit.id = :unitId AND a.startDate <= :endDate AND a.endDate >= :startDate")
     fun findOverlapping(unitId: Int, startDate: LocalDate, endDate: LocalDate): List<AvailabilityCalendar>
+
+    @Query("SELECT a FROM AvailabilityCalendar a WHERE a.unit.id = :unitId AND a.reason = :reason")
+    fun findByUnitIdAndReason(unitId: Int, reason: String): List<AvailabilityCalendar>
 }
