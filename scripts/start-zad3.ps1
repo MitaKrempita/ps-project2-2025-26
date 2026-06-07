@@ -61,8 +61,14 @@ function Wait-Endpoint {
     while ((Get-Date) -lt $deadline) {
         try {
             $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
+            $content = if ($response.Content -is [byte[]]) {
+                [System.Text.Encoding]::UTF8.GetString($response.Content)
+            }
+            else {
+                [string]$response.Content
+            }
             $statusMatches = $ExpectedStatus -contains [int]$response.StatusCode
-            $textMatches = -not $ExpectedText -or ($response.Content -match $ExpectedText)
+            $textMatches = -not $ExpectedText -or ($content -match $ExpectedText)
 
             if ($statusMatches -and $textMatches) {
                 Write-Ok "$Name is ready ($Url)"
