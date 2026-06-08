@@ -92,3 +92,29 @@ Kad smestaj-service obrise jedinicu, odrzavanje-service automatski postavlja sta
 Publisheri su obmotani try-catch blokom — REST poziv ka ovom servisu ce uspeti cak i kad RabbitMQ nije dostupan. Queue-ovi su durable, retry je konfigurisan na 3 pokusaja sa intervalom od 1s.
 
 RabbitMQ Management konzola dostupna na `http://localhost:15672` (user: ecotravel / ecotravel123).
+
+## Observabilnost i skaliranje (Zadatak 3)
+
+### Distribuirano tracovanje
+
+Servis koristi Micrometer Tracing (Brave bridge). Gateway propagira `X-B3-TraceId` i `X-B3-SpanId` headere, a servis ih automatski cita i upisuje u MDC. Svaki log red sadrzi `[traceId,spanId]` u formatu koji omogucava korelaciju logova vise servisa za isti zahtev.
+
+### Centralizovano logovanje (Loki)
+
+Logovi se isporucuju u Loki (`http://loki:3100`) putem loki4j logback appendera. Appender je konfigurisan sa timeout-om od 5s i nece blokirati aplikaciju ako Loki nije dostupan.
+
+### Horizontalno skaliranje smestaj-service
+
+Servis za smestaj moze se skalirati na 3 instance:
+
+```
+docker compose up -d --scale smestaj-service=3
+```
+
+Odrzavanje-service komunicira sa smestaj-service putem RabbitMQ (asinhrono), pa skaliranje smestaj-service nema uticaja na odrzavanje-service. Odrzavanje-service sam po sebi je takodje stateless i moze biti skaliran na isti nacin.
+
+### Pokretanje sistema
+
+```
+./start.sh
+```

@@ -8,6 +8,7 @@ volumes:
   smestaj-db-data:
   odrzavanje-db-data:
   rabbitmq-data:
+  grafana-data:
 
 services:
 
@@ -109,6 +110,7 @@ services:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: ecotravel
       SPRING_RABBITMQ_PASSWORD: ecotravel123
+      LOKI_URL: http://loki:3100
     depends_on:
       postgres-smestaj:
         condition: service_healthy
@@ -156,6 +158,7 @@ services:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: ecotravel
       SPRING_RABBITMQ_PASSWORD: ecotravel123
+      LOKI_URL: http://loki:3100
     depends_on:
       postgres-odrzavanje:
         condition: service_healthy
@@ -167,6 +170,47 @@ services:
         condition: service_healthy
     networks:
       - internal
+
+  # ── Loki (centralizovano logovanje) ───────────────────────────────────────
+  loki:
+    image: grafana/loki:2.9.4
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - internal
+
+  # ── Prometheus (metrike) ───────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - internal
+    depends_on:
+      - smestaj-service
+      - odrzavanje-service
+
+  # ── Grafana (vizuelizacija) ────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.2
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    depends_on:
+      - loki
+      - prometheus
+    networks:
+      - internal
+      - admin-net
 
   # ── Adminer (DB admin) ─────────────────────────────────────────────────────
   adminer:

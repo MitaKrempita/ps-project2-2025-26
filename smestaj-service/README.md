@@ -90,3 +90,48 @@ Kada odrzavanje-service zakaže radni nalog, smestaj-service automatski blokira 
 Publisheri su obmotani try-catch blokom — HTTP zahtev ka ovom servisu ce uspeti cak i kad RabbitMQ nije dostupan, samo se event nece objaviti (warn u logu). Queue-ovi su durable, pa poruke prezivljavaju restart brokera. Retry je konfigurisan na 3 pokusaja sa intervalom od 1s.
 
 RabbitMQ Management konzola dostupna na `http://localhost:15672` (user: ecotravel / ecotravel123).
+
+## Observabilnost i skaliranje (Zadatak 3)
+
+### Distribuirano tracovanje
+
+Servis koristi Micrometer Tracing (Brave bridge). Gateway dodaje `X-B3-TraceId` i `X-B3-SpanId` na svaki zahtev, a servis ih automatski cita i ubacuje u MDC. Svaki log zapis u konzoli sadrzi `[traceId,spanId]` pa je moguce pratiti putanju konkretnog zahteva kroz logove vise servisa.
+
+### Centralizovano logovanje (Loki)
+
+Logovi se salju u Loki instancu (`http://loki:3100`) putem loki4j logback appendera. Svaki log zapis je obogacen labelama `app` (ime servisa), `host` i `level`. Ako Loki nije dostupan, appender baca upozorenje i nastavlja — servis ostaje potpuno funkcionalan.
+
+### Grafana Dashboard
+
+Dostupan na `http://localhost:3000` (admin/admin). Sadrzi:
+
+**Loki vizuelizacije:**
+- Stream svih logova smestaj-service i odrzavanje-service
+- Broj gresaka i upozorenja u poslednjem satu (stat paneli)
+
+**Poslovne vizuelizacije (iz PostgreSQL):**
+- Broj smestajnih jedinica po gradu (bar chart)
+- Prosecna cena po tipu smestaja (bar chart)
+- Radni nalozi po statusu (pie chart)
+- Radnici po specijalnosti (bar chart)
+- Zadaci odrzavanja po procenjenom trajanju (tabela)
+
+Dashboard se osvezava svakih 10 sekundi.
+
+### Horizontalno skaliranje
+
+Servis je projektovan kao stateless — nema lokalnog stanja, sve se cuva u PostgreSQL. Tri instance se pokrecu komandom:
+
+```
+docker compose up -d --scale smestaj-service=3
+```
+
+Gateway rutira na `http://smestaj-service:8087`, Docker DNS automatski distribuira zahteve po round-robin principu medu aktivnim instancama.
+
+### Pokretanje sistema
+
+```
+./start.sh
+```
+
+Skripta vrsi ciscenje starih resursa, izgradnju i pokretanje sistema, i verifikaciju zdravlja svakog servisa pre nego sto se proglasi spreman.
