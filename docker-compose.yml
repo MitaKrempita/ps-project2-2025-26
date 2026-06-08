@@ -235,6 +235,8 @@ services:
       - SPRING_RABBITMQ_PORT=5672
       - SPRING_RABBITMQ_USERNAME=guest
       - SPRING_RABBITMQ_PASSWORD=guest
+      - SMESTAJ_SERVICE_URL=http://smestaj-service:8087
+      - ODRZAVANJE_SERVICE_URL=http://odrzavanje-service:8088
     depends_on:
       config-service:
         condition: service_healthy
