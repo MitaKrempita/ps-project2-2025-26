@@ -24,7 +24,6 @@ public class AdventureEventConsumer {
     @Autowired
     private GuidesRepository guidesRepository;
 
-    // SLUŠALAC 1: Kada se kreira avantura
     @RabbitListener(queues = RabbitMQConfig.QUEUE_CREATED)
     public void onAdventureCreated(AdventureEventDTO event) throws Exception {
         log.info("[RabbitMQ] Primljen događaj: KREIRANA avantura. Podaci: {}", event);
@@ -39,14 +38,12 @@ public class AdventureEventConsumer {
             } else {
                 log.info(">>> Avantura ID {} je kreirana kao slobodna (nema vodiča).", event.getAdventureId());
             }
-            // Spring ovde AUTOMATSKI šalje basicAck jer je metoda uspešno završena!
         } catch (Exception e) {
             log.error("Greška pri obradi kreiranja: {}", e.getMessage());
-            throw e; // Spring automatski šalje nack/requeue kada se baci Exception!
+            throw e;
         }
     }
 
-    // SLUŠALAC 2: Kada se obriše avantura
     @RabbitListener(queues = RabbitMQConfig.QUEUE_DELETED)
     public void onAdventureDeleted(AdventureEventDTO event) throws Exception {
         log.info("[RabbitMQ] Primljen događaj: OBRISANA avantura. Podaci: {}", event);
@@ -63,10 +60,9 @@ public class AdventureEventConsumer {
                     log.info(">>> [RabbitMQ] Baza ažurirana! Vodič {} je ponovo slobodan.", guide.getFirstName());
                 });
             }
-            // Spring ovde AUTOMATSKI šalje basicAck!
         } catch (Exception e) {
             log.error("Greška pri obradi brisanja: {}", e.getMessage());
-            throw e; // Spring automatski šalje nack/requeue!
+            throw e;
         }
     }
 }

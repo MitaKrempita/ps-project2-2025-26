@@ -9,7 +9,7 @@
         <relativePath/>
     </parent>
     <groupId>org.example</groupId>
-    <artifactId>programiranje_sistema</artifactId>
+    <artifactId>booking_mikroservis</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>programiranje_sistema</name>
     <description>programiranje_sistema</description>

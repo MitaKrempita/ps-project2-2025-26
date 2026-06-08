@@ -1,7 +1,8 @@
 param(
     [switch]$Clean,
     [int]$TimeoutSeconds = 180,
-    [int]$BookingScale = 3
+    [int]$BookingScale = 3,
+    [int]$AdventuresScale = 3
 )
 
 $ErrorActionPreference = "Stop"
@@ -115,7 +116,7 @@ if ($Clean) {
 
 try {
     Invoke-LoggedCommand -Description "Building and starting Zad3 stack" -Command @(
-        "docker", "compose", "up", "-d", "--build", "--scale", "booking-service=$BookingScale"
+        "docker", "compose", "up", "-d", "--build", "--scale", "booking-service=$BookingScale", "--scale", "adventures-service=$AdventuresScale"
     )
 }
 catch {
