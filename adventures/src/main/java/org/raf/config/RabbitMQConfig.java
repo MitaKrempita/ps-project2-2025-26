@@ -14,19 +14,15 @@ import org.springframework.context.annotation.Configuration;
 public class RabbitMQConfig {
 
     public static final String EXCHANGE = "adventure_exchange";
-
-    // Operacija 1: Kreiranje
     public static final String QUEUE_CREATED = "adventure_created_queue";
     public static final String ROUTING_KEY_CREATED = "adventure_created_key";
-
-    // Operacija 2: Brisanje
     public static final String QUEUE_DELETED = "adventure_deleted_queue";
     public static final String ROUTING_KEY_DELETED = "adventure_deleted_key";
 
     @Bean
     public TopicExchange exchange() { return new TopicExchange(EXCHANGE); }
 
-    // Red i Binding za kreiranje
+    //kreiranje
     @Bean
     public Queue queueCreated() { return new Queue(QUEUE_CREATED); }
     @Bean
@@ -34,7 +30,7 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(queueCreated).to(exchange).with(ROUTING_KEY_CREATED);
     }
 
-    // Red i Binding za brisanje
+    //brisanje
     @Bean
     public Queue queueDeleted() { return new Queue(QUEUE_DELETED); }
     @Bean

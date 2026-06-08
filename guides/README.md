@@ -210,3 +210,46 @@ Communication: Feign klijenti optimizovani za Docker mrežu.
 Ovaj mikroservis koristi Multi-stage Docker build kako bi se osigurala minimalna potrošnja resursa:
 Build Stage: Koristi maven:3.8.5-openjdk-17 za kompajliranje i kreiranje izvršnog .jar fajla.
 Runtime Stage: Koristi openjdk:17-jdk-slim (JRE), čime je veličina finalne slike smanjena za ~70% u odnosu na standardne slike.
+
+# Guides Microservice - System Documentation (Zadatak 2 & Zadatak 3)
+
+Ovaj mikroservis je zadužen za evidenciju i upravljanje turističkim vodičima, njihovim sertifikatima, licencama i jezicima koje govore. On obezbeđuje kritične informacije o osoblju koje je dodeljeno avanturama.
+
+---
+
+## 🛠️ Tehnološki Stog
+* **Java 17 / Spring Boot**
+* **Spring Data JPA & MySQL** (Perzistencija podataka)
+* **Spring Cloud Config Client** (Centralizovana konfiguracija)
+* **Spring Cloud Netflix Eureka Client** (Servisni registar i Service Discovery)
+* **Spring Boot Starter AMQP (RabbitMQ)** (Asinhrona komunikacija)
+* **Micrometer Tracing + OpenTelemetry (Otel)** (W3C distribuirano trasiranje)
+* **Loki Logback Appender** (Centralizovani logovi)
+
+---
+
+## Zadatak 2: Perzistencija i Integracija
+
+### 1. Model Podataka i Relaciona Baza
+Servis koristi `travel_db` MySQL bazu podataka. Entiteti unutar ovog servisa su `Guide`, `Certification` i `Language`. Sve tabele se automatski verifikuju i ažuriraju kroz Hibernate DDL auto-configuration opciju postavljenu na `update`.
+
+### 2. Sinkronizacija i Komunikacija
+Servis je povezan na zajednički RabbitMQ broker (`rabbitmq-broker`) i spreman je da prima i šalje događaje vezane za status vodiča na sistemu, osiguravajući konzistentnost podataka između kataloga vodiča i servisa za rezervacije (Booking).
+
+---
+
+## Zadatak 3: Skalabilnost & Observabilnost
+
+### 1. Arhitektura Visoke Dostupnosti i Stateless Dizajn
+* **Stateless Arhitektura:** Baš kao i ostatak sistema, `guides-service` je dizajniran kao **stateless** komponenta. Sve informacije o sesijama ili stanju vodiča nalaze se u MySQL bazi, što omogućava nesmetano gašenje, podizanje i skaliranje instanci u produkcionom okruženju.
+* **Load Balancing:** API Gateway prepoznaje servis preko Eureke i ravnopravno distribuira saobraćaj ka njemu koristeći predefinisani kružni algoritam (Round-Robin), eliminišući mogućnost preopterećenja jedne tačke u sistemu (Single Point of Failure).
+
+### 2. W3C Trasiranje i Distribuirani Kontekst
+Servis koristi OpenTelemetry standard za ekstrakciju korelacionih identifikatora iz dolaznih HTTP zahteva.
+* Ako zahtev inicijalno potiče sa API Gateway-a, ovaj servis preuzima postojeći `traceId` iz W3C zaglavlja i nastavlja logovanje pod istim identifikatorom.
+* Logovi u konzoli su uniformisani i sadrže oznaku `service=guides-service`, trenutni `host` (ID kontejnera), kao i pripadajuće `traceId` i `spanId` vrednosti.
+
+### 3. Centralizovani Loki Logovi & Grafana Dashboard
+* Unutar servisa je implementiran `logback-spring.xml` sa namenskim Loki apenderom.
+* Svi logovi se u realnom vremenu strimuju ka `http://loki:3100`, gde su označeni labelom `app=guides-service`.
+* Kroz Grafana Dashboard vrši se poslovna analitika i nadgledanje stabilnosti rada ovog servisa pod simuliranim opterećenjem korisničkih zahteva, omogućavajući brzu identifikaciju potencijalnih uskih grla u raspodeli vodiča po turama.

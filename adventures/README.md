@@ -212,3 +212,55 @@ Communication: Feign klijenti optimizovani za Docker mrežu.
 Ovaj mikroservis koristi Multi-stage Docker build kako bi se osigurala minimalna potrošnja resursa:
 Build Stage: Koristi maven:3.8.5-openjdk-17 za kompajliranje i kreiranje izvršnog .jar fajla.
 Runtime Stage: Koristi openjdk:17-jdk-slim (JRE), čime je veličina finalne slike smanjena za ~70% u odnosu na standardne slike.
+
+
+# Adventures Microservice - System Documentation (Zadatak 2 & Zadatak 3)
+
+Ovaj mikroservis je ključna komponenta sistema za upravljanje turističkim aranžmanima i zadužen je za upravljanje avanturama, kategorijama avantura, recenzijama, vremenskim slotovima i specifičnim zahtevima za opremu.
+
+---
+
+## 🛠️ Tehnološki Stog
+* **Java 17 / Spring Boot 3.2.4**
+* **Spring Data JPA & MySQL** (Perzistencija podataka)
+* **Spring Cloud Config Client** (Centralizovana konfiguracija)
+* **Spring Cloud Netflix Eureka Client** (Servisni registar i Service Discovery)
+* **Spring Boot Starter AMQP (RabbitMQ)** (Asinhrona komunikacija zasnovana na događajima)
+* **Micrometer Tracing + OpenTelemetry (Otel)** (Distribuirano trasiranje po W3C standardu)
+* **Loki Logback Appender** (Centralizovano prikupljanje logova)
+
+---
+
+### Zadatak 2: Asinhrona Komunikacija & Perzistencija
+
+### 1. Model Podataka i Relaciona Baza
+Servis koristi deljenu MySQL bazu podataka (`travel_db`). Svi entiteti (`Adventure`, `AdventureCategory`, `AdventureReview`, `GearRequirement`, `TimeSlot`) su mapirani korišćenjem JPA anotacija. Strategija ažuriranja baze u razvojnom okruženju je postavljena na `update`.
+
+### 2. Event-Driven Arhitektura (RabbitMQ)
+U cilju labavog spregnutog dizajna (loosely coupled), servis komunicira asinhrono sa ostalim komponentama sistema kada dođe do izmena u katalozima.
+* **Exchange:** `adventure_exchange` (Tip: `topic`, trajan/durable).
+* **Kreiranje avanture:** Kada klijent pošalje `POST` zahtev za kreiranje nove avanture, servis uspešno snima podatke u bazu, vraća brz odgovor `200 OK` klijentu, i asinhrono emituje događaj na exchange sa routing key-em `adventure.created`.
+* **Redovi (Queues):** Poruka se prosleđuje u `adventure_created_queue` gde je drugi servisi mogu konzumirati bez blokiranja primarnog korisničkog toka.
+
+---
+
+## Zadatak 3: Visoka Dostupnost & Observabilnost
+
+### 1. Horizontalno Skaliranje i Stateless Dizajn
+* **Skaliranje:** Servis je konfigurisan za dinamičko horizontalno skaliranje i pokreće se u **minimum 3 instance** unutar Docker okruženja pomoću namenske PowerShell skripte (`--scale adventures-service=3`).
+* **Stateless Arhitektura:** Servis je u potpunosti **bez stanja (stateless)**. Ne koristi HTTP sesije i ne čuva nikakve podatke o stanju aplikacije u lokalnoj memoriji (RAM-u). Svo stanje se delegira MySQL bazi podataka i RabbitMQ brokeru. Ovo omogućava API Gateway Load Balancer-u da potpuno bezbedno raspoređuje dolazne zahteve po **Round-Robin** principu na bilo koju od 3 dostupne instance.
+* **Jedinstveni ID Instance:** Kako bi se sprečio konflikt na Eureka serveru, konfigurisan je dinamički identifikator instance preko environment varijable:
+  `EUREKA_INSTANCE_INSTANCE_ID=${spring.application.name}:${random.value}`
+  Ovo omogućava Eureki da ispravno registruje sve tri instance pod unikatnim nazivima.
+
+### 2. Distribuirano Trasiranje (W3C Format)
+Servis integriše `micrometer-tracing-bridge-otel` i `opentelemetry-extension-trace-propagators`.
+* **Propagacija:** Kada zahtev prođe kroz API Gateway, automatski se generiše jedinstveni `traceId`. Taj ID se kroz unutrašnju Docker mrežu (`micro-network`) propagira do ovog servisa u standardizovanom **W3C `traceparent`** formatu unutar HTTP zaglavlja.
+* **Uniformni Logovi:** Svaki ispis u konzoli prati strogo definisan obrazac:
+  `service=adventures-service instance=${HOSTNAME} traceId=%X{traceId} spanId=%X{spanId}`
+  Ovo omogućava potpuno praćenje (end-to-end tracing) jednog korisničkog zahteva kroz sve podsisteme.
+
+### 3. Centralizovani Loki Logovi & Grafana
+Pored lokalnog ispisa, ugrađen je `Loki4jAppender` unutar `logback-spring.xml` konfiguracije.
+* Vršne tekstualne poruke se obogaćuju metapodacima (`app=adventures-service`, `host=${HOSTNAME}`, `level=%level`) i šalju na centralizovani Loki server unutar mreže na adresu `http://loki:3100/loki/api/v1/push`.
+* Logovi su vizuelizovani na centralnom Grafana Dashboard-u kroz namenske LogQL panele koji prate performanse i greške u realnom vremenu.
