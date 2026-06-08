@@ -30,8 +30,11 @@ public class FinanceEventListener {
 
         BookingStatusLogModel logModel = new BookingStatusLogModel();
         logModel.setBookingId(event.getBookingId());
+        String eventType = event.getEventType() == null || event.getEventType().isBlank()
+                ? "PAYMENT_RECORDED"
+                : event.getEventType();
         logModel.setOldStatus("PAYMENT_PENDING");
-        logModel.setNewStatus("PAYMENT_RECORDED");
+        logModel.setNewStatus(eventType);
         logModel.setChangedAt(event.getOccurredAt() != null ? event.getOccurredAt() : Instant.now());
         bookingStatusLogUseCase.save(logModel);
         log.info("Recorded payment event {} for booking {}", event.getEventId(), event.getBookingId());

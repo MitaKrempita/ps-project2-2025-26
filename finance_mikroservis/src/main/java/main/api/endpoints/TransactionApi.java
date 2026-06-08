@@ -30,7 +30,7 @@ public class TransactionApi {
                 .toList();
     }
     @GetMapping("/{id}")
-    public ResponseEntity<TransactionResponseDTO> findById(@RequestParam Integer id) {
+    public ResponseEntity<TransactionResponseDTO> findById(@PathVariable Integer id) {
         return useCase.findById(id)
                 .map(mapper::zaResponse)
                 .map(ResponseEntity::ok)

@@ -4,6 +4,7 @@ import main.application.client.dto.BookingFinancialSummaryDTO;
 import main.application.client.service.BookingClientService;
 import main.application.exception.BookingServiceUnavailableException;
 import main.application.messaging.event.BookingChangedEvent;
+import main.application.messaging.publisher.FinanceEventPublisher;
 import main.domain.models.InvoiceModel;
 import main.domain.models.TaxRateModel;
 import main.domain.repositorys.InvoiceRepository;
@@ -22,11 +23,13 @@ public class InvoiceUseCase {
     private final InvoiceRepository invoiceRepository;
     private final BookingClientService bookingClient;
     private final TaxRateUseCase taxRateUseCase;
+    private final FinanceEventPublisher financeEventPublisher;
 
-    public InvoiceUseCase(InvoiceRepository invoiceRepository, BookingClientService bookingClient, TaxRateUseCase taxRateUseCase) {
+    public InvoiceUseCase(InvoiceRepository invoiceRepository, BookingClientService bookingClient, TaxRateUseCase taxRateUseCase, FinanceEventPublisher financeEventPublisher) {
         this.invoiceRepository = invoiceRepository;
         this.bookingClient = bookingClient;
         this.taxRateUseCase = taxRateUseCase;
+        this.financeEventPublisher = financeEventPublisher;
     }
 
     public Optional<InvoiceModel> findById(Integer id) {return invoiceRepository.findById(id);}
@@ -58,7 +61,9 @@ public class InvoiceUseCase {
         if(tax>1) tax /= 100;
       invoiceModel.setTotalAmount(bookingTotal*(1+tax)); //  -||- i ovde za 1 booking == 1 invoice
 
-      return invoiceRepository.save(invoiceModel);
+      InvoiceModel saved = invoiceRepository.save(invoiceModel);
+      financeEventPublisher.publishInvoiceCreated(saved);
+      return saved;
     }
     public Double totalById(Integer id)
     {

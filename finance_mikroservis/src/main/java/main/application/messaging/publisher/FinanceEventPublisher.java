@@ -27,12 +27,29 @@ public class FinanceEventPublisher {
     public void publishPaymentRecorded(TransactionModel transaction, InvoiceModel invoice) {
         PaymentRecordedEvent event = new PaymentRecordedEvent();
         event.setEventId(UUID.randomUUID().toString());
+        event.setEventType("PAYMENT_RECORDED");
         event.setTransactionId(transaction.getId());
         event.setInvoiceId(transaction.getInvoiceId());
         event.setBookingId(invoice.getBookingId());
         event.setAmount(transaction.getAmount());
         event.setOccurredAt(transaction.getTransactionDate() != null ? transaction.getTransactionDate() : Instant.now());
 
+        send(event);
+    }
+
+    public void publishInvoiceCreated(InvoiceModel invoice) {
+        PaymentRecordedEvent event = new PaymentRecordedEvent();
+        event.setEventId(UUID.randomUUID().toString());
+        event.setEventType("INVOICE_CREATED");
+        event.setInvoiceId(invoice.getId());
+        event.setBookingId(invoice.getBookingId());
+        event.setAmount(invoice.getTotalAmount());
+        event.setOccurredAt(Instant.now());
+
+        send(event);
+    }
+
+    private void send(PaymentRecordedEvent event) {
         try {
             rabbitTemplate.convertAndSend(
                     RabbitMqConfig.EVENTS_EXCHANGE,
