@@ -1,0 +1,44 @@
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    type: loki
+    uid: loki-ds
+    url: http://loki:3100
+    access: proxy
+    isDefault: false
+    jsonData:
+      maxLines: 1000
+
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus-ds
+    url: http://prometheus:9090
+    access: proxy
+    isDefault: true
+
+  - name: SmestajDB
+    type: grafana-postgresql-datasource
+    uid: postgres-smestaj-ds
+    url: postgres-smestaj:5432
+    access: proxy
+    database: smestajdb
+    user: smestaj
+    secureJsonData:
+      password: smestaj123
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
+
+  - name: OdrzavanjeDB
+    type: grafana-postgresql-datasource
+    uid: postgres-odrzavanje-ds
+    url: postgres-odrzavanje:5432
+    access: proxy
+    database: odrzavanjedb
+    user: odrzavanje
+    secureJsonData:
+      password: odrzavanje123
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
