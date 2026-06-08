@@ -1,5 +1,7 @@
 package org.raflab.gatewayservice.filter;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -13,6 +15,10 @@ import java.util.UUID;
 @Component
 public class TraceFilter implements GlobalFilter, Ordered {
 
+    private static final Logger log = LoggerFactory.getLogger(TraceFilter.class);
+
+    public static final String TRACEPARENT_HEADER = "traceparent";
+    public static final String LEGACY_TRACE_HEADER = "X-Trace-Id";
     public static final String TRACE_HEADER  = "X-B3-TraceId";
     public static final String SPAN_HEADER   = "X-B3-SpanId";
     public static final String SAMPLE_HEADER = "X-B3-Sampled";
@@ -22,31 +28,116 @@ public class TraceFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        String traceId = exchange.getRequest().getHeaders().getFirst(TRACE_HEADER);
+        String incomingTraceparent = exchange.getRequest().getHeaders().getFirst(TRACEPARENT_HEADER);
+        String traceId = traceIdFromTraceparent(incomingTraceparent);
+        String spanId = spanIdFromTraceparent(incomingTraceparent);
 
+        if (traceId == null) {
+            traceId = firstHeader(exchange, TRACE_HEADER, LEGACY_TRACE_HEADER);
+        }
+        if (spanId == null) {
+            spanId = exchange.getRequest().getHeaders().getFirst(SPAN_HEADER);
+        }
         if (traceId == null || traceId.isBlank()) {
-            traceId = UUID.randomUUID().toString().replace("-", ""); // 32-char hex
+            traceId = newTraceId();
+        }
+        if (spanId == null || spanId.isBlank()) {
+            spanId = newSpanId();
         }
 
-        //gateway pravi novi traceId
-        String spanId = Long.toHexString(UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE);
+        String finalTraceId = normalizeTraceId(traceId);
+        String finalSpanId = normalizeSpanId(spanId);
+        String traceparent = "00-" + finalTraceId + "-" + finalSpanId + "-01";
 
-        final String finalTraceId = traceId;
-
-        //trebaju nam ova 3 headera da bi svi koji su na jednoj putanji imali isti traceId
         ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
-                .header(TRACE_HEADER,  finalTraceId)
-                .header(SPAN_HEADER,   spanId)
-                .header(SAMPLE_HEADER, "1")
+                .headers(headers -> {
+                    headers.set(TRACEPARENT_HEADER, traceparent);
+                    headers.set(LEGACY_TRACE_HEADER, finalTraceId);
+                    headers.set(TRACE_HEADER, finalTraceId);
+                    headers.set(SPAN_HEADER, finalSpanId);
+                    headers.set(SAMPLE_HEADER, "1");
+                })
                 .build();
 
         ServerWebExchange mutatedExchange = exchange.mutate()
                 .request(mutatedRequest)
                 .build();
 
-        // Return traceId on the response so the client can correlate logs
-        mutatedExchange.getResponse().getHeaders().add(TRACE_HEADER, finalTraceId);
+        long start = System.currentTimeMillis();
+        mutatedExchange.getResponse().beforeCommit(() -> {
+            mutatedExchange.getResponse().getHeaders().set(TRACEPARENT_HEADER, traceparent);
+            mutatedExchange.getResponse().getHeaders().set(LEGACY_TRACE_HEADER, finalTraceId);
+            mutatedExchange.getResponse().getHeaders().set(TRACE_HEADER, finalTraceId);
+            mutatedExchange.getResponse().getHeaders().set(SPAN_HEADER, finalSpanId);
+            mutatedExchange.getResponse().getHeaders().set(SAMPLE_HEADER, "1");
+            return Mono.empty();
+        });
 
-        return chain.filter(mutatedExchange);
+        return chain.filter(mutatedExchange)
+                .doFinally(signalType -> log.info(
+                        "http_request method={} path={} status={} durationMs={} traceId={} spanId={}",
+                        exchange.getRequest().getMethod(),
+                        exchange.getRequest().getURI().getPath(),
+                        statusCode(mutatedExchange),
+                        System.currentTimeMillis() - start,
+                        finalTraceId,
+                        finalSpanId
+                ));
+    }
+
+    private static String firstHeader(ServerWebExchange exchange, String... names) {
+        for (String name : names) {
+            String value = exchange.getRequest().getHeaders().getFirst(name);
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static String traceIdFromTraceparent(String traceparent) {
+        if (traceparent == null || traceparent.isBlank()) {
+            return null;
+        }
+        String[] parts = traceparent.split("-");
+        return parts.length >= 4 ? parts[1] : null;
+    }
+
+    private static String spanIdFromTraceparent(String traceparent) {
+        if (traceparent == null || traceparent.isBlank()) {
+            return null;
+        }
+        String[] parts = traceparent.split("-");
+        return parts.length >= 4 ? parts[2] : null;
+    }
+
+    private static String newTraceId() {
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private static String newSpanId() {
+        return newTraceId().substring(0, 16);
+    }
+
+    private static String normalizeTraceId(String traceId) {
+        String normalized = traceId.replace("-", "").toLowerCase();
+        if (!normalized.matches("[0-9a-f]{32}")) {
+            return newTraceId();
+        }
+        return normalized;
+    }
+
+    private static String normalizeSpanId(String spanId) {
+        String normalized = spanId.replace("-", "").toLowerCase();
+        if (!normalized.matches("[0-9a-f]{16}")) {
+            return newSpanId();
+        }
+        return normalized;
+    }
+
+    private static String statusCode(ServerWebExchange exchange) {
+        return exchange.getResponse().getStatusCode() == null
+                ? "UNKNOWN"
+                : exchange.getResponse().getStatusCode().toString();
     }
 }

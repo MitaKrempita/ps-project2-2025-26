@@ -1,78 +1,257 @@
-networks:
-  internal:
-    driver: bridge
-  admin-net:
-    driver: bridge
-
-volumes:
-  smestaj-db-data:
-  odrzavanje-db-data:
-  rabbitmq-data:
-  grafana-data:
+version: '3.8'
 
 services:
-
-  # ── Config Server ─────────────────────────────────────────────────────────
   config-service:
     build: ./ConfigService
-    networks:
-      - internal
+    container_name: config-cont
+    ports:
+      - "8888:8888"
+    environment:
+      - SERVER_PORT=8888
+      - SPRING_PROFILES_ACTIVE=native
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8888/actuator/health | grep UP || exit 1"]
+      test: ["CMD", "curl", "-f", "http://localhost:8888/actuator/health"]
       interval: 10s
       timeout: 5s
-      retries: 8
+      retries: 12
       start_period: 30s
-
-  # ── Auth Service ───────────────────────────────────────────────────────────
-  auth-service:
-    build: ./AuthService
-    environment:
-      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
-      EUREKA_CLIENT_ENABLED: "false"
-      EUREKA_CLIENT_REGISTER_WITH_EUREKA: "false"
-      EUREKA_CLIENT_FETCH_REGISTRY: "false"
-    depends_on:
-      config-service:
-        condition: service_healthy
     networks:
-      - internal
+      - micro-network
 
-  # ── Gateway ────────────────────────────────────────────────────────────────
-  gateway-service:
-    build: ./gatewayService
+  discovery-service:
+    build: ./discoveryService
+    container_name: discovery-service
     ports:
-      - "8083:8083"
+      - "8761:8761"
     environment:
-      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
-      SPRING_PROFILES_ACTIVE: docker
+      - SERVER_PORT=8761
     depends_on:
       config-service:
         condition: service_healthy
-      auth-service:
-        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     networks:
-      - internal
+      - micro-network
 
-  # ── RabbitMQ ──────────────────────────────────────────────────────────────
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq-broker
     ports:
       - "5672:5672"
       - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: ecotravel
-      RABBITMQ_DEFAULT_PASS: ecotravel123
-    volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
-    networks:
-      - internal
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+      - RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbitmq_vm_vm_memory_high_watermark 0.4
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-      interval: 10s
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    networks:
+      - micro-network
+
+  db-mysql:
+    image: mysql:8.0
+    container_name: mysql-db
+    environment:
+      MYSQL_DATABASE: travel_db
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
       timeout: 5s
       retries: 10
-      start_period: 30s
+    networks:
+      - micro-network
+
+  auth-service:
+    build: ./AuthService
+    container_name: auth-service
+    environment:
+      - SERVER_PORT=8085
+      - CONFIG_SERVER_URL=http://config-cont:8888
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-cont:8888
+      - AUTH_DB_URL=jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - AUTH_DB_DRIVER=com.mysql.cj.jdbc.Driver
+      - AUTH_DB_USERNAME=root
+      - AUTH_DB_PASSWORD=root
+      - AUTH_DB_DIALECT=org.hibernate.dialect.MySQLDialect
+      - AUTH_JPA_DDL_AUTO=update
+      - AUTH_SQL_INIT_MODE=always
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_USERNAME=guest
+      - RABBITMQ_PASSWORD=guest
+      - EUREKA_SERVER_URL=http://discovery-service:8761/eureka/
+    depends_on:
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      db-mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  adventures-service:
+    build:
+      context: .
+      dockerfile: ./adventures/Dockerfile
+    environment:
+      - SERVER_PORT=8084
+      - SPRING_CLOUD_CONFIG_URI=http://config-cont:8888
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/travel_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - EUREKA_SERVER_URL=http://discovery-service:8761/eureka/
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  guides-service:
+    build:
+      context: .
+      dockerfile: ./guides/Dockerfile
+    container_name: guides-cont
+    environment:
+      - SERVER_PORT=8086
+      - SPRING_CLOUD_CONFIG_URI=http://config-cont:8888
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/travel_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - EUREKA_SERVER_URL=http://discovery-service:8761/eureka/
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  booking-service:
+    build:
+      context: ./booking_mikroservis
+    environment:
+      CONFIG_SERVER_URL: http://config-cont:8888
+      EUREKA_SERVER_URL: http://discovery-service:8761/eureka/
+      BOOKINGS_DB_URL: jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      BOOKINGS_DB_DRIVER: com.mysql.cj.jdbc.Driver
+      BOOKINGS_DB_USERNAME: root
+      BOOKINGS_DB_PASSWORD: root
+      BOOKINGS_DB_DIALECT: org.hibernate.dialect.MySQLDialect
+      JPA_DDL_AUTO: update
+      SQL_INIT_MODE: never
+      BOOKINGS_PUBLIC_URL: http://localhost:8083
+      SMESTAJ_SERVICE_URL: http://smestaj-service:8087
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  finance-service:
+    build:
+      context: ./finance_mikroservis
+    container_name: finance-service
+    environment:
+      CONFIG_SERVER_URL: http://config-cont:8888
+      EUREKA_SERVER_URL: http://discovery-service:8761/eureka/
+      FINANCES_DB_URL: jdbc:mysql://mysql-db:3306/travel_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      FINANCES_DB_DRIVER: com.mysql.cj.jdbc.Driver
+      FINANCES_DB_USERNAME: root
+      FINANCES_DB_PASSWORD: root
+      FINANCES_DB_DIALECT: org.hibernate.dialect.MySQLDialect
+      JPA_DDL_AUTO: update
+      SQL_INIT_MODE: never
+      FINANCES_PUBLIC_URL: http://localhost:8083
+      BOOKINGS_SERVICE_URL: http://booking-service:8084
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      booking-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-network
+
+  gateway-service:
+    build: ./gatewayService
+    container_name: gateway-cont
+    ports:
+      - "8083:8083"
+    environment:
+      - SERVER_PORT=8083
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-cont:8888
+      - AUTH_SERVICE_URL=lb://auth-service
+      - EUREKA_SERVER_URL=http://discovery-service:8761/eureka/
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+    depends_on:
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      adventures-service:
+        condition: service_started
+      guides-service:
+        condition: service_started
+      booking-service:
+        condition: service_started
+      finance-service:
+        condition: service_started
+    networks:
+      - micro-network
 
   # ── Smestaj baza ───────────────────────────────────────────────────────────
   postgres-smestaj:
@@ -83,14 +262,13 @@ services:
       POSTGRES_PASSWORD: smestaj123
     volumes:
       - smestaj-db-data:/var/lib/postgresql/data
-    networks:
-      - internal
-      - admin-net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U smestaj -d smestajdb"]
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - micro-network
 
   # ── Smestaj servis ─────────────────────────────────────────────────────────
   smestaj-service:
@@ -105,11 +283,11 @@ services:
       SPRING_SQL_INIT_MODE: always
       SPRING_JPA_DEFER_DATASOURCE_INITIALIZATION: "true"
       SPRING_H2_CONSOLE_ENABLED: "false"
-      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
-      BOOKING_SERVICE_URL: http://bookings-service:8082
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-cont:8888
+      BOOKING_SERVICE_URL: http://booking-service:8082
       SPRING_RABBITMQ_HOST: rabbitmq
-      SPRING_RABBITMQ_USERNAME: ecotravel
-      SPRING_RABBITMQ_PASSWORD: ecotravel123
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
       LOKI_URL: http://loki:3100
     depends_on:
       postgres-smestaj:
@@ -119,7 +297,7 @@ services:
       rabbitmq:
         condition: service_healthy
     networks:
-      - internal
+      - micro-network
 
   # ── Odrzavanje baza ────────────────────────────────────────────────────────
   postgres-odrzavanje:
@@ -130,14 +308,13 @@ services:
       POSTGRES_PASSWORD: odrzavanje123
     volumes:
       - odrzavanje-db-data:/var/lib/postgresql/data
-    networks:
-      - internal
-      - admin-net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U odrzavanje -d odrzavanjedb"]
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - micro-network
 
   # ── Odrzavanje servis ──────────────────────────────────────────────────────
   odrzavanje-service:
@@ -152,12 +329,12 @@ services:
       SPRING_SQL_INIT_MODE: always
       SPRING_JPA_DEFER_DATASOURCE_INITIALIZATION: "true"
       SPRING_H2_CONSOLE_ENABLED: "false"
-      SPRING_CONFIG_IMPORT: optional:configserver:http://config-service:8888
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-cont:8888
       UNIT_SERVICE_URL: http://smestaj-service:8087
-      BOOKING_SERVICE_URL: http://bookings-service:8082
+      BOOKING_SERVICE_URL: http://booking-service:8082
       SPRING_RABBITMQ_HOST: rabbitmq
-      SPRING_RABBITMQ_USERNAME: ecotravel
-      SPRING_RABBITMQ_PASSWORD: ecotravel123
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
       LOKI_URL: http://loki:3100
     depends_on:
       postgres-odrzavanje:
@@ -169,53 +346,66 @@ services:
       rabbitmq:
         condition: service_healthy
     networks:
-      - internal
+      - micro-network
 
-  # ── Loki (centralizovano logovanje) ───────────────────────────────────────
   loki:
-    image: grafana/loki:2.9.4
+    image: grafana/loki:2.9.8
+    container_name: loki
     ports:
       - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
-    networks:
-      - internal
-
-  # ── Prometheus (metrike) ───────────────────────────────────────────────────
-  prometheus:
-    image: prom/prometheus:v2.51.2
-    ports:
-      - "9090:9090"
+    command: -config.file=/etc/loki/loki-config.yml
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
     networks:
-      - internal
-    depends_on:
-      - smestaj-service
-      - odrzavanje-service
+      - micro-network
 
-  # ── Grafana (vizuelizacija) ────────────────────────────────────────────────
+  promtail:
+    image: grafana/promtail:2.9.8
+    container_name: promtail
+    command: -config.file=/etc/promtail/promtail-config.yml
+    volumes:
+      - ./docker/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    networks:
+      - micro-network
+
   grafana:
-    image: grafana/grafana:10.4.2
+    image: grafana/grafana:10.4.3
+    container_name: grafana
     ports:
       - "3000:3000"
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: admin
-      GF_USERS_ALLOW_SIGN_UP: "false"
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
     volumes:
-      - grafana-data:/var/lib/grafana
-      - ./grafana/provisioning:/etc/grafana/provisioning
-      - ./grafana/dashboards:/var/lib/grafana/dashboards
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - loki
-      - prometheus
+      - db-mysql
     networks:
-      - internal
-      - admin-net
+      - micro-network
 
-  # ── Adminer (DB admin) ─────────────────────────────────────────────────────
   adminer:
-    image: adminer:latest
+    image: adminer
+    container_name: adminer-cont
     ports:
-      - "8090:8080"
+      - "8089:8080"
     networks:
-      - admin-net
+      - micro-network
+
+networks:
+  micro-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
+  loki_data:
+  grafana_data:
+  smestaj-db-data:
+  odrzavanje-db-data:

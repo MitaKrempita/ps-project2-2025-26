@@ -1,15 +1,17 @@
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# Stage 1: Build
+FROM maven:3.9.9-eclipse-temurin-17 AS build
 WORKDIR /app
-COPY mvnw .
-COPY .mvn .mvn
 COPY pom.xml .
-COPY src src
-RUN chmod +x mvnw && ./mvnw package -DskipTests --no-transfer-progress
+RUN mvn dependency:go-offline -B
+COPY src ./src
+RUN mvn clean package -DskipTests
 
-FROM eclipse-temurin:21-jre-alpine
+# Stage 2: Runtime (Minimalna Alpine slika)
+FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-RUN addgroup -S spring && adduser -S spring -G spring
-USER spring:spring
-COPY --from=builder /app/target/*.jar app.jar
+# Dodajemo curl jer ga tvoj docker-compose koristi za healthcheck
+RUN apk add --no-cache curl
+COPY --from=build /app/target/*.jar app.jar
+ENV SERVER_PORT=8888
 EXPOSE 8888
 ENTRYPOINT ["java", "-jar", "app.jar"]

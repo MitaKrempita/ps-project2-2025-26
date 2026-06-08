@@ -1,0 +1,59 @@
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: true
+    editable: true
+    jsonData:
+      maxLines: 1000
+
+  - name: MySQL Travel DB
+    uid: mysql-travel-db
+    type: mysql
+    access: proxy
+    url: db-mysql:3306
+    database: travel_db
+    user: root
+    editable: true
+    jsonData:
+      maxOpenConns: 10
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: root
+
+  - name: SmestajDB
+    uid: postgres-smestaj-ds
+    type: postgres
+    access: proxy
+    url: postgres-smestaj:5432
+    database: smestajdb
+    user: smestaj
+    editable: true
+    jsonData:
+      sslmode: disable
+      maxOpenConns: 10
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: smestaj123
+
+  - name: OdrzavanjeDB
+    uid: postgres-odrzavanje-ds
+    type: postgres
+    access: proxy
+    url: postgres-odrzavanje:5432
+    database: odrzavanjedb
+    user: odrzavanje
+    editable: true
+    jsonData:
+      sslmode: disable
+      maxOpenConns: 10
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: odrzavanje123
