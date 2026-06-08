@@ -26,5 +26,9 @@ public class FeignAuthInterceptor implements RequestInterceptor {
             template.header("X-Authenticated-User", request.getHeader("X-Authenticated-User"));
         }
         template.header("X-Trace-Id", MDC.get("traceId"));
+        template.header("traceparent", MDC.get("traceparent"));
+        template.header("X-B3-TraceId", MDC.get("traceId"));
+        template.header("X-B3-SpanId", MDC.get("spanId"));
+        template.header("X-B3-Sampled", "1");
     }
 }
